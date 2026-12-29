@@ -2,42 +2,42 @@ import SwiftUI
 
 struct Preferences: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var key = ""
-    @State private var saved = false
+    @State private var connected = false
     @State private var problem: String?
-    @State private var confirm = false
-    private var cleanKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+    @State private var check = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("OpenAI API key", systemImage: "key").font(.title2.bold())
-            Text("Tidyline saves your key in your Mac’s Keychain. When you choose Polish, your message and prompt go to OpenAI. API usage is billed separately from ChatGPT.")
+            Label("Codex", systemImage: "bolt.horizontal.circle").font(.title2.bold())
+            if connected {
+                Label("Signed in with ChatGPT", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color.jade)
+            } else if let problem {
+                Text(problem).foregroundStyle(Color.rust).textSelection(.enabled)
+            } else {
+                Text("Checking sign-in…")
+            }
+            Text("Polish sends your message and prompt to Codex using your ChatGPT plan. Each edit uses your Codex allowance. Tidyline keeps no message history.")
                 .font(.body).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-            SecureField(saved ? "Key saved • Paste a new key to replace it" : "Paste your key here", text: $key)
-                .textFieldStyle(.plain).padding(12).background(Color.paper, in: RoundedRectangle(cornerRadius: 8))
-            Link("Get an API key ↗", destination: URL(string: "https://platform.openai.com/api-keys")!)
-                .foregroundStyle(Color.jade)
-            if let problem { Text(problem).foregroundStyle(Color.rust) }
             HStack(spacing: 16) {
-                if saved {
-                    Button("Remove key") { confirm = true }.foregroundStyle(Color.rust)
-                        .confirmationDialog("Remove the saved API key?", isPresented: $confirm) {
-                            Button("Remove", role: .destructive) { attempt { try Keychain.remove(); dismiss() } }
-                        }
-                }
+                Link("Codex setup ↗", destination: URL(string: "https://developers.openai.com/codex/cli/")!)
+                    .foregroundStyle(Color.jade)
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { attempt { try Keychain.save(cleanKey); dismiss() } }
-                    .keyboardShortcut(.defaultAction).buttonStyle(MainAction())
-                    .disabled(cleanKey.isEmpty || cleanKey.contains(where: \.isWhitespace))
+                Button("Check again") { check += 1 }
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(MainAction())
             }
         }
         .buttonStyle(.plain).font(.system(size: 14, weight: .medium))
         .padding(24).frame(width: 420).foregroundStyle(Color.ink).background(Color.canvas)
-        .onAppear { attempt { saved = try Keychain.read() != nil } }
-    }
-
-    private func attempt(_ perform: () throws -> Void) {
-        do { try perform() } catch { problem = error.localizedDescription }
+        .task(id: check) {
+            connected = false
+            problem = nil
+            do {
+                try await CodexCLI.installed().checkLogin()
+                if !Task.isCancelled { connected = true }
+            } catch {
+                if !Task.isCancelled { problem = error.localizedDescription }
+            }
+        }
     }
 }

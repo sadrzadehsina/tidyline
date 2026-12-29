@@ -2,44 +2,40 @@ import Foundation
 import Testing
 @testable import Tidyline
 
-@Test func preservesUserInput() throws {
-    let draft = Draft(message: "Hi “Jo”\nIt\\s \"fine\". 🐱", prompt: "Make it warm.")
-    let request = try Polisher.request(for: draft, key: "sample")
-    #expect(request.url?.absoluteString == "https://api.openai.com/v1/responses")
-    #expect(request.httpMethod == "POST")
-    #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sample")
-    let body = try #require(try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any])
-    #expect(body["store"] as? Bool == false)
-    let input = try #require(body["input"] as? String)
-    #expect(try JSONDecoder().decode(Draft.self, from: Data(input.utf8)) == draft)
-    let format = try #require((body["text"] as? [String: Any])?["format"] as? [String: Any])
-    #expect(format["strict"] as? Bool == true)
-    #expect(format["type"] as? String == "json_schema")
+@Test func restrictsCLI() throws {
+    let args = CodexCLI.arguments(schema: URL(fileURLWithPath: "/tmp/schema.json"))
+    #expect(args.first == "exec")
+    #expect(args.last == "-")
+    for flag in ["--ephemeral", "--ignore-user-config", "--no-read-memories", "--no-subagents", "--output-schema"] {
+        #expect(args.contains(flag))
+    }
+    #expect(args.contains("read-only"))
+    #expect(args.contains("approval_policy=\"never\""))
+    let object = try #require(try JSONSerialization.jsonObject(with: Polisher.schema()) as? [String: Any])
+    #expect(object["required"] as? [String] == ["polished", "fixes"])
+    #expect(object["additionalProperties"] as? Bool == false)
 }
 
-@Test func rejectsEmptyInputs() {
-    #expect(throws: PolishError.blank) {
-        try Polisher.request(for: Draft(message: "\t \n"), key: "sample")
-    }
-    #expect(throws: PolishError.credentials) {
-        try Polisher.request(for: Draft(message: "Hi"), key: "")
+@Test func rejectsBlankMessage() async {
+    await #expect(throws: PolishError.blank) {
+        try await Polisher.polish(Draft(message: " \t\n"))
     }
 }
 
-private func response(_ revision: Revision) throws -> Data {
+private func stream(_ revision: Revision) throws -> Data {
     let text = String(decoding: try JSONEncoder().encode(revision), as: UTF8.self)
-    return try JSONSerialization.data(withJSONObject: [
-        "status": "completed",
-        "output": [
-            ["type": "reasoning"],
-            ["type": "message", "content": [["type": "output_text", "text": text]]]
-        ]
-    ])
+    var data = Data("diagnostic\n{\"type\":\"turn.started\"}\n".utf8)
+    data.append(try JSONSerialization.data(withJSONObject: [
+        "type": "item.completed",
+        "item": ["type": "agent_message", "phase": "final_answer", "text": text]
+    ]))
+    data.append(Data("\n{\"type\":\"turn.completed\"}\n".utf8))
+    return data
 }
 
 @Test func handlesStructuredResponse() throws {
-    for revision in [Example.revision, Revision(polished: "See you tomorrow!", fixes: [])] {
-        #expect(try Polisher.decode(response(revision), status: 200) == revision)
+    for revision in [Example.revision, Revision(polished: "Hi “Jo”!\nSee you tomorrow 🐱", fixes: [])] {
+        #expect(try Polisher.decode(stream(revision)) == revision)
     }
 }
 
@@ -49,20 +45,50 @@ private func response(_ revision: Revision) throws -> Data {
     #expect(Polisher.checked(result, for: Example.draft) == Example.revision)
 }
 
-@Test func nonSuccess() {
-    for (status, expected) in [(401, PolishError.credentials), (429, .limit), (500, .unavailable), (400, .failed)] {
-        #expect(throws: expected) { try Polisher.decode(Data(), status: status) }
-    }
-    #expect(throws: PolishError.quota) { try Polisher.decode(Data("insufficient_quota".utf8), status: 429) }
-}
-
 @Test func invalidAndIncomplete() {
-    for payload in ["{}", #"{"status":"incomplete","output":[]}"#, ""] {
-        #expect(throws: PolishError.incomplete) { try Polisher.decode(Data(payload.utf8), status: 200) }
+    for payload in ["{}", #"{"type":"turn.started"}"#, ""] {
+        #expect(throws: PolishError.incomplete) { try Polisher.decode(Data(payload.utf8)) }
     }
     #expect(throws: PolishError.incomplete) {
-        try Polisher.decode(response(Revision(polished: "  ", fixes: [])), status: 200)
+        try Polisher.decode(stream(Revision(polished: "  ", fixes: [])))
     }
-    let refusal = #"{"status":"completed","output":[{"content":[{"type":"refusal"}]}]}"#
-    #expect(throws: PolishError.refusal) { try Polisher.decode(Data(refusal.utf8), status: 200) }
+    #expect(throws: PolishError.limit) {
+        try Polisher.decode(Data(#"{"type":"turn.failed","message":"usage limit reached"}"#.utf8))
+    }
+    #expect(CodexCLI.failure(Data("Not logged in".utf8)) == .signedOut)
+}
+
+private func fixture(_ script: String) throws -> CodexCLI {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try ("#!/bin/sh\n" + script).write(to: url, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+    return CodexCLI(executable: url)
+}
+
+@Test func sendsOnlyJSONThroughStdin() async throws {
+    let cli = try fixture("""
+        if [ "$1" = login ]; then echo 'Logged in using ChatGPT' >&2; exit 0; fi
+        test -f revision.json || exit 1
+        cat
+        """)
+    defer { try? FileManager.default.removeItem(at: cli.executable) }
+    try await cli.checkLogin()
+    let draft = Draft(message: String(repeating: "Hi 🐱\n", count: 30000), prompt: "Keep quotes and $symbols.")
+    let data = try await cli.edit(draft)
+    #expect(try JSONDecoder().decode(Draft.self, from: data) == draft)
+}
+
+@Test func rejectsAPIKeyLogin() async throws {
+    let cli = try fixture("echo 'Logged in using an API key' >&2")
+    defer { try? FileManager.default.removeItem(at: cli.executable) }
+    await #expect(throws: PolishError.signedOut) { try await cli.checkLogin() }
+}
+
+@Test func cancellationStopsProcess() async throws {
+    let cli = try fixture("exec sleep 12")
+    defer { try? FileManager.default.removeItem(at: cli.executable) }
+    let task = Task { try await cli.edit(Example.draft) }
+    try await Task.sleep(for: .milliseconds(150))
+    task.cancel()
+    await #expect(throws: CancellationError.self) { try await task.value }
 }

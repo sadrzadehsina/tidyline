@@ -17,23 +17,24 @@ struct Revision: Codable, Equatable, Sendable {
 }
 
 enum PolishError: LocalizedError {
-    case blank, credentials, limit, quota, unavailable, failed, incomplete, refusal
+    case blank, missing, signedOut, limit, failed, incomplete, timeout, outdated
     var errorDescription: String? {
         switch self {
         case .blank: "Paste or type a message first."
-        case .credentials: "Check your API key and model access in Settings."
-        case .limit: "Too many requests. Wait a moment and try again."
-        case .quota: "Check your credits and billing on the OpenAI API platform."
-        case .unavailable: "OpenAI is temporarily unavailable. Please try again."
-        case .failed: "OpenAI couldn’t process this message. Check your prompt and try again."
+        case .missing: "Install the Codex CLI, then sign in with ChatGPT. See Settings for help."
+        case .signedOut: "Run “codex login” in Terminal and sign in with ChatGPT."
+        case .limit: "You’ve reached a Codex usage limit. Try again later."
+        case .failed: "Codex couldn’t finish. Check your connection and try again."
         case .incomplete: "The reply was incomplete. Try again or shorten the message."
-        case .refusal: "OpenAI declined this request. Try rephrasing it."
+        case .timeout: "Codex took too long. Check your connection and try again."
+        case .outdated: "Update the Codex CLI and try again."
         }
     }
 }
 
 enum Polisher {
     static let instructions = """
+    This is a text-only task. Never use tools, read files, or take actions.
     You edit everyday messages. Produce one ready-to-send version. Improve grammar, spelling,
     punctuation and clarity. Keep the writer’s voice, facts, names, links, dates, numbers,
     intent, language and line breaks. Never invent greetings, commitments or context.
@@ -46,14 +47,7 @@ enum Polisher {
     Skip style edits. If there are no mistakes, return an empty fixes list.
     """
 
-    static func request(for draft: Draft, key: String) throws -> URLRequest {
-        guard !draft.isBlank else { throw PolishError.blank }
-        guard !key.isEmpty else { throw PolishError.credentials }
-        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 45
-        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    static func schema() throws -> Data {
         let string = ["type": "string"]
         let fix: [String: Any] = [
             "type": "object", "additionalProperties": false,
@@ -65,58 +59,47 @@ enum Polisher {
             "required": ["polished", "fixes"],
             "properties": ["polished": string, "fixes": ["type": "array", "items": fix]]
         ]
-        let body: [String: Any] = [
-            "model": "gpt-5.4-mini", "store": false,
-            "instructions": instructions,
-            "input": String(decoding: try JSONEncoder().encode(draft), as: UTF8.self),
-            "text": ["format": ["type": "json_schema", "name": "revision", "strict": true, "schema": schema]]
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return request
+        return try JSONSerialization.data(withJSONObject: schema)
     }
 
-    private struct Reply: Decodable {
-        struct Item: Decodable {
-            struct Part: Decodable {
+    static func polish(_ draft: Draft) async throws -> Revision {
+        guard !draft.isBlank else { throw PolishError.blank }
+        let cli = try CodexCLI.installed()
+        try await cli.checkLogin()
+        let data = try await cli.edit(draft)
+        return checked(try decode(data), for: draft)
+    }
+
+    // Progress and diagnostics can precede the final message on the CLI stream.
+    static func decode(_ stream: Data) throws -> Revision {
+        struct Event: Decodable {
+            struct Item: Decodable {
                 let type: String
+                let phase: String?
                 let text: String?
             }
-            let content: [Part]?
-        }
-        let status: String
-        let output: [Item]
-    }
-
-    static func decode(_ data: Data, status: Int) throws -> Revision {
-        switch status {
-        case 200: break
-        case 401, 403, 404: throw PolishError.credentials
-        case 429:
-            if String(decoding: data, as: UTF8.self).contains("insufficient_quota") {
-                throw PolishError.quota
-            }
-            throw PolishError.limit
-        case 500...599: throw PolishError.unavailable
-        default: throw PolishError.failed
+            let type: String
+            let item: Item?
         }
         let decoder = JSONDecoder()
-        guard let reply = try? decoder.decode(Reply.self, from: data), reply.status == "completed"
-        else { throw PolishError.incomplete }
-        let parts = reply.output.flatMap { $0.content ?? [] }
-        if parts.contains(where: { $0.type == "refusal" }) { throw PolishError.refusal }
-        guard let text = parts.first(where: { $0.type == "output_text" })?.text,
-              let result = try? decoder.decode(Revision.self, from: Data(text.utf8)),
+        var final: String?
+        var completed = false
+        for line in stream.split(separator: 10) {
+            guard let event = try? decoder.decode(Event.self, from: line) else { continue }
+            switch event.type {
+            case "turn.failed": throw CodexCLI.failure(stream)
+            case "turn.completed": completed = true
+            case "item.completed":
+                if let item = event.item, item.type == "agent_message",
+                   item.phase == nil || item.phase == "final_answer" { final = item.text }
+            default: break
+            }
+        }
+        guard completed, let final,
+              let result = try? decoder.decode(Revision.self, from: Data(final.utf8)),
               !result.polished.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw PolishError.incomplete }
         return result
-    }
-
-    static func polish(_ draft: Draft, key: String) async throws -> Revision {
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request(for: draft, key: key))
-        let result = try decode(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
-        return checked(result, for: draft)
     }
 
     static func checked(_ result: Revision, for draft: Draft) -> Revision {

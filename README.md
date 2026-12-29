@@ -17,9 +17,9 @@ A tiny native Mac app for polishing everyday messages. Paste your draft, add an 
    open dist/Tidyline.app
    ```
 2. Click **Try an example** to explore offline. Choose **Edit original** to see the input and prompt behind the example.
-3. For your own messages, open Settings with **⌘ ,** and paste a [personal OpenAI API key](https://platform.openai.com/api-keys). Save it, then choose **Polish**. [API usage is billed separately from ChatGPT](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
+3. For your own messages, use the [Codex CLI](https://developers.openai.com/codex/cli/) signed in with ChatGPT. If needed, run `codex login` in Terminal and choose ChatGPT. Open Settings with **⌘ ,** to confirm the connection. No OpenAI API key is required.
 
-The build script creates a locally signed app for this Mac. You can copy it into your Applications folder. It has no third-party runtime dependencies.
+The build script creates a locally signed app for this Mac. You can copy it into your Applications folder. Tidyline looks for Codex in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the Codex app bundle. Tested with Codex CLI 0.180.0.
 
 ## Shortcuts
 
@@ -29,12 +29,12 @@ The build script creates a locally signed app for this Mac. You can copy it into
 | ⌘ Return | Polish a draft or copy the result |
 | ⌘ [ | Return to the original text and prompt |
 | ⇧ ⌘ Return | Clear both fields and start fresh |
-| ⌘ , | Manage your key |
+| ⌘ , | Check your Codex sign-in |
 | Esc | Cancel a pending request or close Settings |
 
 ## What leaves your Mac
 
-Tidyline reads the clipboard when you paste. Choosing Polish sends the current draft and prompt directly to the [OpenAI Responses API](https://developers.openai.com/api/docs/guides/structured-outputs) using [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) with `store: false`. It keeps the key in macOS Keychain and saves no message history. [OpenAI’s API data policies](https://developers.openai.com/api/docs/guides/your-data) apply. Review names, facts and tone before sending. Tidyline never sends a message to a recipient.
+Tidyline reads the clipboard when you paste. Choosing Polish sends the draft and prompt to Codex through standard input. Each edit uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
 
 ## Development
 

@@ -170,11 +170,7 @@ struct Editor: View {
         work = Task { @MainActor in
             defer { if !Task.isCancelled { work = nil } }
             do {
-                guard let key = try Keychain.read() else {
-                    showSettings = true
-                    return
-                }
-                let reply = try await Polisher.polish(draft, key: key)
+                let reply = try await Polisher.polish(draft)
                 if !Task.isCancelled { revision = reply }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
