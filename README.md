@@ -1,6 +1,6 @@
 # Tidyline
 
-A tiny native Mac app for polishing everyday messages. Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
+A tiny native Mac app for polishing messages and translating French or Italian into English. Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
 
 <p>
 <img src="docs/draft.png" width="48%" alt="Draft with a custom editing prompt">
@@ -8,6 +8,17 @@ A tiny native Mac app for polishing everyday messages. Paste your draft, add an 
 </p>
 
 [Read the design book](output/pdf/Tidyline-Design-Book.pdf) · [See dark mode](docs/dark.png)
+
+## Translate into English
+
+Paste a French or Italian message. Tidyline detects the language on your Mac and changes **Polish** to **Translate**. Add a prompt like “Keep it casual” if you like. Press **⌘ Return** to translate, then press again to copy just the English. Click the original’s heading to hide or show it.
+
+For short or mixed-language messages, click the language or word count at the bottom left. Choose **French → English**, **Italian → English**, **Polish original**, or **Detect automatically**. Starting a new message resets the choice. English and uncertain inputs default to Polish.
+
+<p>
+<img src="docs/translate.png" width="48%" alt="Detected French with Translate ready">
+<img src="docs/translation-dark.png" width="48%" alt="English result with collapsible French original in dark mode">
+</p>
 
 ## Get started
 
@@ -26,7 +37,7 @@ The build script creates a locally signed app for this Mac. You can copy it into
 | Keys | Action |
 | --- | --- |
 | ⌘ V | Paste into the focused field |
-| ⌘ Return | Polish a draft or copy the result |
+| ⌘ Return | Polish, translate, or copy the result |
 | ⌘ [ | Return to the original text and prompt |
 | ⇧ ⌘ Return | Clear both fields and start fresh |
 | ⌘ , | Check your Codex sign-in |
@@ -34,7 +45,7 @@ The build script creates a locally signed app for this Mac. You can copy it into
 
 ## What leaves your Mac
 
-Tidyline reads the clipboard when you paste. Choosing Polish sends the draft and prompt to Codex through standard input. Each edit uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
+Tidyline reads the clipboard when you paste. Choosing Polish or Translate sends the draft and prompt to Codex through standard input. Each edit uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
 
 ## Development
 

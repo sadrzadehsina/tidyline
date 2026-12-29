@@ -21,7 +21,7 @@ struct CodexCLI: Sendable {
         else { throw PolishError.signedOut }
     }
 
-    static func arguments(schema: URL) -> [String] {
+    static func arguments(schema: URL, action: MessageAction) -> [String] {
         [
             "exec", "--ephemeral", "--ignore-user-config", "--no-read-memories",
             "--no-subagents", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -29,19 +29,19 @@ struct CodexCLI: Sendable {
             "--disable", "apps", "--disable", "plugins", "--disable", "hooks",
             "--disable", "view_image", "--disable", "image_generation",
             "-c", "approval_policy=\"never\"", "-c", "project_doc_max_bytes=0",
-            "-c", "developer_instructions=\"\"\"\n" + Polisher.instructions + "\n\"\"\"",
+            "-c", "developer_instructions=\"\"\"\n" + Polisher.instructions(for: action) + "\n\"\"\"",
             "--effort", "low", "--json", "--output-schema", schema.path, "-"
         ]
     }
 
-    func edit(_ draft: Draft) async throws -> Data {
+    func edit(_ draft: Draft, action: MessageAction) async throws -> Data {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: folder) }
         let schema = folder.appendingPathComponent("revision.json")
         try Polisher.schema().write(to: schema)
-        return try await run(Self.arguments(schema: schema), input: JSONEncoder().encode(draft),
+        return try await run(Self.arguments(schema: schema, action: action), input: JSONEncoder().encode(draft),
                              directory: folder, timeout: 90)
     }
 

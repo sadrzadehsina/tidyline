@@ -1,7 +1,7 @@
 #if DEBUG
 import SwiftUI
 
-// Render the same SwiftUI views using sample text, without reading the clipboard or Keychain.
+// Render the same SwiftUI views using sample text, without reading the clipboard or calling Codex.
 @MainActor
 func makeScreens() {
     Task { @MainActor in
@@ -9,7 +9,13 @@ func makeScreens() {
             .appending(path: "tmp/pdfs")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let sample = Example.draft
+        let french = Draft(message: "Salut Léa, j’arrive dans dix minutes.\nTu veux que je te prenne un café en chemin ?",
+                           prompt: "Keep it casual.")
+        let english = Revision(polished: "Hey Léa, I’ll be there in ten minutes.\nWant me to grab you a coffee on the way?", fixes: [])
         let cases = [
+            ("translate", Editor(draft: french)),
+            ("translation-dark", Editor(draft: french, revision: english)),
+            ("italian", Editor(draft: Draft(message: "Ciao Luca, arrivo tra dieci minuti.\nVuoi che ti prenda un caffè per strada?"))),
             ("empty", Editor()),
             ("draft", Editor(draft: sample)),
             ("result", Editor(draft: sample, revision: Example.revision)),
@@ -27,7 +33,7 @@ func makeScreens() {
             window.isReleasedWhenClosed = false
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+            window.appearance = NSAppearance(named: name.hasSuffix("dark") ? .darkAqua : .aqua)
             let host = NSHostingView(rootView: editor.ignoresSafeArea())
             window.contentView = host
             window.center()

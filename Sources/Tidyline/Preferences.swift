@@ -17,7 +17,7 @@ struct Preferences: View {
             } else {
                 Text("Checking sign-in…")
             }
-            Text("Polish sends your message and prompt to Codex using your ChatGPT plan. Each edit uses your Codex allowance. Tidyline keeps no message history.")
+            Text("Language detection runs on your Mac. Polish and Translate send your message and prompt to Codex. Each edit uses your Codex allowance. Tidyline keeps no message history.")
                 .font(.body).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
                 Link("Codex setup ↗", destination: URL(string: "https://developers.openai.com/codex/cli/")!)

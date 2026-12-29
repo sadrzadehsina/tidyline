@@ -3,6 +3,7 @@ import SwiftUI
 struct Editor: View {
     @State var draft = Draft()
     @State var revision: Revision?
+    @State private var override: MessageAction?
     @State private var showSettings = false
     @State private var failure: String?
     @State private var work: Task<Void, Never>?
@@ -10,15 +11,16 @@ struct Editor: View {
     @FocusState private var writing: Bool
 
     var body: some View {
+        let action = override ?? MessageAction.detect(draft.message)
         VStack(spacing: 0) {
             header
-            if let revision { ResultPaper(revision: revision) }
+            if let revision { ResultPaper(revision: revision, source: action.source, original: draft.message) }
             else { composer.disabled(work != nil) }
             if let failure {
                 Text(failure).foregroundStyle(Color.rust).font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
             }
-            actions.padding(.top, 16)
+            actions(for: action).padding(.top, 16)
         }
         .padding([.horizontal, .bottom], 20)
         .background(Color.canvas)
@@ -38,7 +40,11 @@ struct Editor: View {
         }
         .task { await Task.yield(); writing = revision == nil }
         .onDisappear { work?.cancel() }
-        .onChange(of: draft) { failure = nil }
+        .onChange(of: draft) {
+            failure = nil
+            if draft.isBlank { override = nil }
+        }
+        .onChange(of: override) { failure = nil }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -74,6 +80,7 @@ struct Editor: View {
                 Spacer()
                 Button {
                     if let value = NSPasteboard.general.string(forType: .string), !value.isEmpty {
+                        override = nil
                         draft.message = value
                         writing = true
                     } else { failure = "Copy some text first, then choose Paste." }
@@ -106,8 +113,28 @@ struct Editor: View {
         }
     }
 
-    @ViewBuilder private var actions: some View {
-        HStack {
+    private func actionMenu(_ action: MessageAction) -> some View {
+        let count = draft.message.split(whereSeparator: { $0.isWhitespace }).count
+        let words = count == 1 ? "1 word" : "\(count) words"
+        return Menu {
+            Picker("Message action", selection: $override) {
+                Text("Detect automatically").tag(nil as MessageAction?)
+                ForEach(MessageAction.allCases, id: \.self) { choice in
+                    Text(choice.rawValue).tag(Optional(choice))
+                }
+            }.pickerStyle(.inline)
+        } label: {
+            Text(action == .polish && override == nil ? words : action.rawValue)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
+        .tint(action == .polish && override == nil ? Color.muted : Color.jade)
+        .accessibilityLabel("Message action, \(action.rawValue)")
+        .help("Choose Polish or Translate • \(words)")
+    }
+
+    private func actions(for action: MessageAction) -> some View {
+        let translating = action != .polish
+        return HStack {
             if let revision {
                 Button { edit() } label: { Label("Edit original", systemImage: "chevron.left") }
                     .help("Edit original (⌘[)")
@@ -118,11 +145,11 @@ struct Editor: View {
                     copied = board.setString(revision.polished, forType: .string)
                     if !copied { failure = "Couldn’t copy. Select the message and press ⌘C." }
                 } label: {
-                    Label(copied ? "Copied" : "Copy message", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? "Copied" : (translating ? "Copy English" : "Copy message"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }.buttonStyle(MainAction()).keyboardShortcut(.return, modifiers: .command)
             } else if let work {
                 ProgressView().controlSize(.small)
-                Text("Polishing…")
+                Text(translating ? "Translating…" : "Polishing…")
                 Spacer()
                 Button("Cancel") {
                     work.cancel()
@@ -136,14 +163,13 @@ struct Editor: View {
                     } label: { Label("Try an example", systemImage: "book") }
                     .foregroundStyle(Color.jade).help("See an example offline")
                 } else {
-                    let count = draft.message.split(whereSeparator: { $0.isWhitespace }).count
-                    Text(count == 1 ? "1 word" : "\(count) words").font(.callout)
+                    actionMenu(action).disabled(draft.isBlank)
                 }
                 Spacer()
-                Button(action: polish) {
+                Button { submit(action) } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                        Text("Polish")
+                        Image(systemName: translating ? "character.bubble" : "sparkles")
+                        Text(translating ? "Translate" : "Polish")
                         Text("⌘↩").font(.system(size: 12)).opacity(0.8).padding(.leading, 5)
                     }
                 }.buttonStyle(MainAction()).keyboardShortcut(.return, modifiers: .command)
@@ -160,17 +186,18 @@ struct Editor: View {
     }
 
     private func reset() {
+        override = nil
         draft = Draft()
         edit()
     }
 
-    private func polish() {
+    private func submit(_ action: MessageAction) {
         guard work == nil, !draft.isBlank else { return }
         failure = nil
         work = Task { @MainActor in
             defer { if !Task.isCancelled { work = nil } }
             do {
-                let reply = try await Polisher.polish(draft)
+                let reply = try await Polisher.revise(draft, action: action)
                 if !Task.isCancelled { revision = reply }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
@@ -181,35 +208,58 @@ struct Editor: View {
 
 struct ResultPaper: View {
     let revision: Revision
+    let source: String?
+    let original: String
+    @State private var showOriginal = true
+
     var body: some View {
         Paper {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Label("Polished message", systemImage: "checkmark.circle.fill")
+                    Label(source == nil ? "Polished message" : "English translation", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.jade).fontWeight(.semibold)
                     Text(verbatim: revision.polished)
                         .font(.system(size: 17)).lineSpacing(4).padding(.top, 12)
                     Rule().padding(.vertical, 18)
-                    Text("Grammar notes").fontWeight(.semibold)
-                    if revision.fixes.isEmpty {
-                        Text("No grammar mistakes to highlight.").foregroundStyle(Color.muted)
-                            .font(.system(size: 14)).padding(.top, 12)
-                    }
-                    ForEach(revision.fixes.indices, id: \.self) { i in
-                        let fix = revision.fixes[i]
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(verbatim: fix.before).strikethrough().foregroundStyle(Color.rust)
-                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(Color.muted)
-                                Text(verbatim: fix.after).fontWeight(.semibold).foregroundStyle(Color.jade)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Color.mint, in: RoundedRectangle(cornerRadius: 5))
-                            }
-                            Text(verbatim: fix.why).font(.system(size: 14)).foregroundStyle(Color.muted)
-                        }.padding(.top, 13)
+                    if let source {
+                        Button { showOriginal.toggle() } label: {
+                            HStack(spacing: 7) {
+                                Text("\(source) original").fontWeight(.semibold)
+                                Image(systemName: showOriginal ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }.foregroundStyle(Color.muted)
+                        }
+                        .accessibilityValue(showOriginal ? "Expanded" : "Collapsed")
+                        if showOriginal {
+                            Text(verbatim: original).font(.system(size: 15)).foregroundStyle(Color.muted)
+                                .lineSpacing(4).padding(.top, 12)
+                        }
+                    } else {
+                        grammarNotes
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }
+        }
+    }
+
+    @ViewBuilder private var grammarNotes: some View {
+        Text("Grammar notes").fontWeight(.semibold)
+        if revision.fixes.isEmpty {
+            Text("No grammar mistakes to highlight.").foregroundStyle(Color.muted)
+                .font(.system(size: 14)).padding(.top, 12)
+        }
+        ForEach(revision.fixes.indices, id: \.self) { i in
+            let fix = revision.fixes[i]
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: fix.before).strikethrough().foregroundStyle(Color.rust)
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(Color.muted)
+                    Text(verbatim: fix.after).fontWeight(.semibold).foregroundStyle(Color.jade)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.mint, in: RoundedRectangle(cornerRadius: 5))
+                }
+                Text(verbatim: fix.why).font(.system(size: 14)).foregroundStyle(Color.muted)
+            }.padding(.top, 13)
         }
     }
 }

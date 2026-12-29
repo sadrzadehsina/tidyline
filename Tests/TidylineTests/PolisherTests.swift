@@ -3,7 +3,7 @@ import Testing
 @testable import Tidyline
 
 @Test func restrictsCLI() throws {
-    let args = CodexCLI.arguments(schema: URL(fileURLWithPath: "/tmp/schema.json"))
+    let args = CodexCLI.arguments(schema: URL(fileURLWithPath: "/tmp/schema.json"), action: .polish)
     #expect(args.first == "exec")
     #expect(args.last == "-")
     for flag in ["--ephemeral", "--ignore-user-config", "--no-read-memories", "--no-subagents", "--output-schema"] {
@@ -18,7 +18,7 @@ import Testing
 
 @Test func rejectsBlankMessage() async {
     await #expect(throws: PolishError.blank) {
-        try await Polisher.polish(Draft(message: " \t\n"))
+        try await Polisher.revise(Draft(message: " \t\n"), action: .polish)
     }
 }
 
@@ -42,7 +42,7 @@ private func stream(_ revision: Revision) throws -> Data {
 @Test func filtersUnsupportedNotes() {
     let noise = Revision.Fix(before: "did", after: "does", why: "Wrong example")
     let result = Revision(polished: Example.revision.polished, fixes: [noise] + Example.revision.fixes)
-    #expect(Polisher.checked(result, for: Example.draft) == Example.revision)
+    #expect(Polisher.checked(result, for: Example.draft, action: .polish) == Example.revision)
 }
 
 @Test func invalidAndIncomplete() {
@@ -74,7 +74,7 @@ private func fixture(_ script: String) throws -> CodexCLI {
     defer { try? FileManager.default.removeItem(at: cli.executable) }
     try await cli.checkLogin()
     let draft = Draft(message: String(repeating: "Hi 🐱\n", count: 30000), prompt: "Keep quotes and $symbols.")
-    let data = try await cli.edit(draft)
+    let data = try await cli.edit(draft, action: .french)
     #expect(try JSONDecoder().decode(Draft.self, from: data) == draft)
 }
 
@@ -87,8 +87,38 @@ private func fixture(_ script: String) throws -> CodexCLI {
 @Test func cancellationStopsProcess() async throws {
     let cli = try fixture("exec sleep 12")
     defer { try? FileManager.default.removeItem(at: cli.executable) }
-    let task = Task { try await cli.edit(Example.draft) }
+    let task = Task { try await cli.edit(Example.draft, action: .polish) }
     try await Task.sleep(for: .milliseconds(150))
     task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
+}
+
+@Test func detectsFrenchAndItalian() {
+    for text in ["Salut, ça va ?", "Bonjour !", "Merci", "Coucou 🥐", "Je t’aime",
+                 "Tu veux que je te prenne un café en chemin ?", "À demain !"] {
+        #expect(MessageAction.detect(text) == .french)
+    }
+    for text in ["Ciao!", "Grazie mille", "Ci vediamo domani alle dieci?", "A domani",
+                 "Vuoi che ti prenda un caffè per strada?"] {
+        #expect(MessageAction.detect(text) == .italian)
+    }
+}
+
+@Test func preservesPolishForUnclearAndEnglishMessages() {
+    for text in ["", "🎉", "14:00", "OK", "Fine", "Hi", "We was on time.", Example.draft.message,
+                 "Hola, ¿cómo estás?", "Thanks for the update!"] {
+        #expect(MessageAction.detect(text) == .polish)
+    }
+}
+
+@Test func translationUsesExplicitSourceAndHidesNotes() throws {
+    for action in [MessageAction.french, .italian] {
+        let source = try #require(action.source)
+        let args = CodexCLI.arguments(schema: URL(fileURLWithPath: "/tmp/schema.json"), action: action)
+        #expect(args.contains { $0.contains("Translate the supplied " + source) && $0.contains("English") })
+        let result = Polisher.checked(Example.revision, for: Example.draft, action: action)
+        #expect(result.polished == Example.revision.polished)
+        #expect(result.fixes.isEmpty)
+    }
+    #expect(!Polisher.instructions(for: .polish).contains("Translate"))
 }
