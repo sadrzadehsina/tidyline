@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+tmp/
+dist/
+.DS_Store
+.env*
+*.xcuserstate
+xcuserdata/
