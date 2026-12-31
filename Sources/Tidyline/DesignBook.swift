@@ -26,8 +26,17 @@ func makeScreens() {
                 polished: String(repeating: Example.revision.polished + "\n\n", count: 7),
                 fixes: Example.revision.fixes)))
         ]
-        for (name, editor) in cases {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: 464),
+        let reading = ReadingSession(
+            passage: "The law of diminishing returns states that as additional units of a variable input are applied to a fixed input, the marginal output of each additional unit will eventually decline.",
+            reading: Explanation(
+                meaning: "When people share a small space, each new person may help less than the one before.",
+                example: "One cook makes 10 pizzas an hour. Two cooks make 18. Three make 22. The second cook adds 8 pizzas, but the third adds only 4 because the kitchen is crowded.",
+                takeaway: "You can still get more done, but each extra person adds less."
+            )
+        )
+        let readers = ["explain", "explain-dark"].map { ($0, AnyView(Reader(session: reading))) }
+        for (name, editor) in cases.map({ ($0.0, AnyView($0.1)) }) + readers {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: name.hasPrefix("explain") ? 560 : 464),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

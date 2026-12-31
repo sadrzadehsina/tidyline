@@ -20,18 +20,45 @@ struct Tidyline: App {
                 Button("Edit Original") { NotificationCenter.default.post(name: .editDraft, object: nil) }
                     .keyboardShortcut("[")
             }
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { NotificationCenter.default.post(name: .settings, object: nil) }
-                    .keyboardShortcut(",")
+        }
+        Settings { Preferences() }
+        MenuBarExtra("Tidyline", systemImage: "paperplane.fill") {
+            TidylineMenu()
+        }
+    }
+}
+
+private struct TidylineMenu: View {
+    @Environment(\.openWindow) private var openWindow
+    private let actions = QuickActions.shared
+
+    var body: some View {
+        Button("Open Tidyline") {
+            openWindow(id: "editor")
+            NSApp.activate()
+        }
+        if actions.canCancel {
+            Button("Cancel Quick Edit") { actions.cancel() }
+        }
+        Divider()
+        if actions.shortcuts == .off {
+            Text("Enable shortcuts in Settings")
+        } else if let problem = actions.problem {
+            Text(problem)
+        } else {
+            ForEach(QuickAction.allCases.filter { $0 != .cancel }, id: \.self) { action in
+                Text("\(action.title)    \(actions.shortcuts.binding(for: action)?.label ?? "")")
             }
         }
+        Divider()
+        SettingsLink { Text("Settings…") }.keyboardShortcut(",")
+        Button("Quit Tidyline") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 }
 
 extension Notification.Name {
     static let newDraft = Notification.Name("TidylineNew")
     static let editDraft = Notification.Name("TidylineEdit")
-    static let settings = Notification.Name("TidylineSettings")
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
@@ -39,10 +66,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
-        if CommandLine.arguments.contains("--design-book") { makeScreens() }
+        if CommandLine.arguments.contains("--design-book") { makeScreens(); return }
         #endif
+        QuickActions.shared.configure(QuickActions.shared.shortcuts)
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
 enum Example {

@@ -4,7 +4,7 @@ struct Editor: View {
     @State var draft = Draft()
     @State var revision: Revision?
     @State private var override: MessageAction?
-    @State private var showSettings = false
+    @Environment(\.controlActiveState) private var activity
     @State private var failure: String?
     @State private var work: Task<Void, Never>?
     @State private var copied = false
@@ -14,7 +14,7 @@ struct Editor: View {
         let action = override ?? MessageAction.detect(draft.message)
         VStack(spacing: 0) {
             header
-            if let revision { ResultPaper(revision: revision, source: action.source, original: draft.message) }
+            if let revision { ResultPaper(revision: revision, action: action, original: draft.message) }
             else { composer.disabled(work != nil) }
             if let failure {
                 Text(failure).foregroundStyle(Color.rust).font(.callout)
@@ -28,18 +28,14 @@ struct Editor: View {
         .foregroundStyle(Color.ink)
         .tint(Color.jade)
         .buttonStyle(.plain)
-        .sheet(isPresented: $showSettings) { Preferences() }
-        .onReceive(NotificationCenter.default.publisher(for: .settings)) { _ in
-            if work == nil { showSettings = true }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .newDraft)) { _ in
-            if work == nil, !showSettings { reset() }
+            if work == nil, activity == .key { reset() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .editDraft)) { _ in
-            if revision != nil, !showSettings { edit() }
+            if revision != nil, activity == .key { edit() }
         }
         .task { await Task.yield(); writing = revision == nil }
-        .onDisappear { work?.cancel() }
+        .onDisappear { work?.cancel(); work = nil }
         .onChange(of: draft) {
             failure = nil
             if draft.isBlank { override = nil }
@@ -65,7 +61,7 @@ struct Editor: View {
                         .help("New message (⇧⌘↩)")
                         .accessibilityLabel("New message")
                 }
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                SettingsLink { Image(systemName: "gearshape") }
                     .help("Settings (⌘,)").accessibilityLabel("Settings")
             }
             .font(.system(size: 16)).foregroundStyle(Color.muted)
@@ -160,12 +156,21 @@ struct Editor: View {
                     Button {
                         draft = Example.draft
                         revision = Example.revision
-                    } label: { Label("Try an example", systemImage: "book") }
+                    } label: { Label("Try an example", systemImage: "sparkles") }
                     .foregroundStyle(Color.jade).help("See an example offline")
                 } else {
                     actionMenu(action).disabled(draft.isBlank)
                 }
                 Spacer()
+                Button {
+                    PassageWindow.explain(draft.message, focus: draft.prompt)
+                } label: {
+                    Label("Explain", systemImage: "book")
+                        .foregroundStyle(Color.jade)
+                }
+                .help("Explain this text in easy English in a separate window")
+                .disabled(draft.isBlank).opacity(draft.isBlank ? 0.5 : 1)
+                .padding(.trailing, 8)
                 Button { submit(action) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: translating ? "character.bubble" : "sparkles")
@@ -208,7 +213,7 @@ struct Editor: View {
 
 struct ResultPaper: View {
     let revision: Revision
-    let source: String?
+    let action: MessageAction
     let original: String
     @State private var showOriginal = true
 
@@ -216,15 +221,15 @@ struct ResultPaper: View {
         Paper {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Label(source == nil ? "Polished message" : "English translation", systemImage: "checkmark.circle.fill")
+                    Label(action == .polish ? "Polished message" : "English translation", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.jade).fontWeight(.semibold)
                     Text(verbatim: revision.polished)
                         .font(.system(size: 17)).lineSpacing(4).padding(.top, 12)
                     Rule().padding(.vertical, 18)
-                    if let source {
+                    if action != .polish {
                         Button { showOriginal.toggle() } label: {
                             HStack(spacing: 7) {
-                                Text("\(source) original").fontWeight(.semibold)
+                                Text(action.source.map { "\($0) original" } ?? "Original").fontWeight(.semibold)
                                 Image(systemName: showOriginal ? "chevron.up" : "chevron.down")
                                     .font(.system(size: 10, weight: .semibold))
                             }.foregroundStyle(Color.muted)

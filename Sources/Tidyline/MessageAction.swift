@@ -4,10 +4,11 @@ enum MessageAction: String, CaseIterable, Sendable {
     case polish = "Polish original"
     case french = "French → English"
     case italian = "Italian → English"
+    case english = "Translate to English"
 
     var source: String? {
         switch self {
-        case .polish: nil
+        case .polish, .english: nil
         case .french: "French"
         case .italian: "Italian"
         }

@@ -1,6 +1,6 @@
 # Tidyline
 
-A tiny native Mac app for polishing messages and translating French or Italian into English. Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
+A tiny native Mac app for polishing messages, translating French or Italian into English, and explaining difficult passages in easy English. Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
 
 <p>
 <img src="docs/draft.png" width="48%" alt="Draft with a custom editing prompt">
@@ -8,6 +8,19 @@ A tiny native Mac app for polishing messages and translating French or Italian i
 </p>
 
 [Read the design book](output/pdf/Tidyline-Design-Book.pdf) · [See dark mode](docs/dark.png)
+
+## Explain a passage
+
+Paste a passage into the editor and click **Explain**. The optional prompt can point out what you find hard, such as “What does marginal mean here?” You can also select text in another app and press **⌥ E** with the Option shortcut set enabled. Both open a separate reader and leave the source alone.
+
+The reader shows a plain English version, one everyday example and the main idea. Click **Original text** to compare. Choose **Make it easier** for simpler wording or **Another example** to swap just the example. Type a question and press Return. Each new answer takes the place of the previous one. **Back** returns to the explanation. Esc cancels a pending request or closes the reader when idle.
+
+<p>
+<img src="docs/explain.png" width="48%" alt="A passage about diminishing returns explained with a small kitchen example">
+<img src="docs/explain-dark.png" width="48%" alt="Explain in dark mode">
+</p>
+
+For long articles, start with a few paragraphs at a time. This version explains one selection at a time and does not search the web. If a browser, book or PDF viewer doesn't make the selection available, paste a copyable passage into Tidyline.
 
 ## Translate into English
 
@@ -32,7 +45,37 @@ For short or mixed-language messages, click the language or word count at the bo
 
 The build script creates a locally signed app for this Mac. You can copy it into your Applications folder. Tidyline looks for Codex in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the Codex app bundle. Tested with Codex CLI 0.180.0.
 
-## Shortcuts
+## Use a selection in another Mac app
+
+Open **Settings** (⌘ ,), choose **Option** under **Shortcut set**, then click **Allow Accessibility…**. Turn on Tidyline in **System Settings → Privacy & Security → Accessibility**. Keep Tidyline running. Closing its editor leaves the paper plane in the menu bar. Use that menu to reopen the editor or quit.
+
+**Already enabled after an update?** A locally signed build can have a different identity from the previous one. Click **Show app in Finder** in Tidyline Settings. In the Accessibility list, select Tidyline, click **−**, then drag the app from Finder into the list and enable it. Click **Check again** in Tidyline Settings and look for **Accessibility allowed**. If needed, quit and reopen that same copy.
+
+Select a passage to explain or part of a draft to edit, then use one of these shortcuts.
+
+| Keys | Action |
+| --- | --- |
+| ⌥ Space | Polish the selection in its original language and replace it |
+| ⇧ ⌥ Space | Open a separate Tidyline draft for review without sending anything to Codex |
+| ⌥ T | Translate the selection into English and replace it |
+| ⌥ E | Explain the selection in a read-only window |
+| Esc | Cancel a pending edit |
+
+New installations start with shortcuts off. Choose **Control + Option** or **Command + Option** to change the modifier keys if another app uses these combinations. These shortcuts take over the corresponding keys while enabled, including Option-based special characters.
+
+For Explain, keep the text selected until the reader opens. For in-place edits, keep the draft selected until the progress indicator disappears. Clicking or typing during processing cancels the edit. Tidyline checks the app, window, field and selection again before editing. It never presses Send. Review changes yourself, especially if your selection includes formatting or mentions. Replacement uses plain text.
+
+Support depends on the editor. Editing requires an accessible text field. Explain also accepts supported read-only views. Tidyline skips secure fields. Where direct selection access is limited it can use Copy and Paste, temporarily changing the system clipboard. It restores readable clipboard formats unless a newer copy intervenes. Clipboard managers may capture temporary copies. If the editor does not expose a usable selection, use the regular Tidyline window.
+
+### Codex in Herdr and iTerm2
+
+In the default local Herdr session, drag over any part of the editable Codex prompt. Release the mouse and press **⌥ Space** within 15 seconds. Leave the selection highlighted while Tidyline works. You can select repeated words, wrapped lines, several paragraphs or text that extends beyond the visible prompt. The shortcut leaves the edited draft unsent. Translate and review use the same selection.
+
+With shortcuts enabled, Tidyline tracks the clipboard change count while iTerm2 is active. When you use a shortcut in the terminal, it checks Herdr’s local socket for the focused pane, foreground process and visible selection highlighting. It compares the visible part of the selection with the recent copy. Only the selected text goes to Codex for editing. Tidyline checks the highlight again and pastes directly over it, leaving the clipboard alone.
+
+This requires Codex’s mouse selection and copy on release, plus Herdr’s default local socket. Use the regular Tidyline editor for read-only transcript text, named or remote sessions, or if Codex shows only a collapsed paste label. A label does not contain the original text.
+
+## Editor shortcuts
 
 | Keys | Action |
 | --- | --- |
@@ -45,13 +88,14 @@ The build script creates a locally signed app for this Mac. You can copy it into
 
 ## What leaves your Mac
 
-Tidyline reads the clipboard when you paste. Choosing Polish or Translate sends the draft and prompt to Codex through standard input. Each edit uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
+Tidyline reads the clipboard when you paste or when a shortcut needs the clipboard fallback. Choosing Polish or Translate sends the selected text or editor draft and any prompt to Codex through standard input. Explain sends the passage and optional prompt. Follow-ups include the visible explanation or answer, relevant question and, when requesting another example, up to three recent examples. Closing the reader discards the session. Each request uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
 
 ## Development
 
-Run `./Scripts/test.sh` for offline request and response tests. The script locates Swift Testing when using standalone Apple Command Line Tools. To render the design examples from the SwiftUI views, run `swift run Tidyline --design-book` in a graphical Mac session. Screens are written under `tmp/pdfs/`.
+The default build uses ad hoc signing. If you have an Apple code signing identity, set `TIDYLINE_SIGNING_IDENTITY` to its name or fingerprint when running `./Scripts/build.sh`. Use the same identity across builds to help macOS recognize updates.
+
+Run `./Scripts/test.sh` for offline request, response, reading session, selection and clipboard tests. The script locates Swift Testing when using standalone Apple Command Line Tools. To render the design examples from the SwiftUI views, run `swift run Tidyline --design-book` in a graphical Mac session. Screens are written under `tmp/pdfs/`.
 
 ## Small ideas for later
 
 - Save a single favorite prompt, such as “Use plain English and keep my tone.”
-- Add an optional Mac shortcut to open Tidyline with selected text for review.

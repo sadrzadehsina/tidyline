@@ -22,6 +22,10 @@ struct CodexCLI: Sendable {
     }
 
     static func arguments(schema: URL, action: MessageAction) -> [String] {
+        arguments(schema: schema, instructions: Polisher.instructions(for: action))
+    }
+
+    static func arguments(schema: URL, instructions: String) -> [String] {
         [
             "exec", "--ephemeral", "--ignore-user-config", "--no-read-memories",
             "--no-subagents", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -29,20 +33,57 @@ struct CodexCLI: Sendable {
             "--disable", "apps", "--disable", "plugins", "--disable", "hooks",
             "--disable", "view_image", "--disable", "image_generation",
             "-c", "approval_policy=\"never\"", "-c", "project_doc_max_bytes=0",
-            "-c", "developer_instructions=\"\"\"\n" + Polisher.instructions(for: action) + "\n\"\"\"",
+            "-c", "developer_instructions=\"\"\"\n" + instructions + "\n\"\"\"",
             "--effort", "low", "--json", "--output-schema", schema.path, "-"
         ]
     }
 
     func edit(_ draft: Draft, action: MessageAction) async throws -> Data {
+        try await request(draft, instructions: Polisher.instructions(for: action), schema: Polisher.schema())
+    }
+
+    func request(_ input: some Encodable & Sendable, instructions: String, schema: Data) async throws -> Data {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: folder) }
-        let schema = folder.appendingPathComponent("revision.json")
-        try Polisher.schema().write(to: schema)
-        return try await run(Self.arguments(schema: schema, action: action), input: JSONEncoder().encode(draft),
+        let file = folder.appendingPathComponent("revision.json")
+        try schema.write(to: file)
+        return try await run(Self.arguments(schema: file, instructions: instructions),
+                             input: JSONEncoder().encode(input),
                              directory: folder, timeout: 90)
+    }
+
+    private struct Event: Decodable {
+        struct Item: Decodable {
+            let type: String
+            let phase: String?
+            let text: String?
+        }
+        let type: String
+        let item: Item?
+    }
+
+    // Progress and diagnostics can precede the final message on the CLI stream.
+    static func decode<Result: Decodable>(_ stream: Data, as type: Result.Type) throws -> Result {
+        let decoder = JSONDecoder()
+        var final: String?
+        var completed = false
+        for line in stream.split(separator: 10) {
+            guard let event = try? decoder.decode(Event.self, from: line) else { continue }
+            switch event.type {
+            case "turn.failed": throw CodexCLI.failure(stream)
+            case "turn.completed": completed = true
+            case "item.completed":
+                if let item = event.item, item.type == "agent_message",
+                   item.phase == nil || item.phase == "final_answer" { final = item.text }
+            default: break
+            }
+        }
+        guard completed, let final,
+              let result = try? decoder.decode(type, from: Data(final.utf8))
+        else { throw PolishError.incomplete }
+        return result
     }
 
     static func failure(_ data: Data) -> PolishError {
