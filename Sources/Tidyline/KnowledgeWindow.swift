@@ -77,9 +77,11 @@ struct KnowledgeView: View {
                 if query.trimmed.isEmpty {
                     ContentUnavailableView("Search your library", systemImage: "text.magnifyingglass",
                         description: Text("Try “What did I save last week about AI agents?”\nSearch includes enabled articles, highlights and books with Use entire book turned on."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if hits.isEmpty && work == nil && failure == nil {
                     ContentUnavailableView("No matching passages", systemImage: "magnifyingglass",
                         description: Text("Try a keyword from your sources or change the filters. For books, enable Use entire book in Reading Library."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     results
                 }

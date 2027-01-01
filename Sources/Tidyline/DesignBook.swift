@@ -54,19 +54,22 @@ func makeScreens() {
             .init(text: "Extra cooks have to wait for the same space or equipment. A second pair of hands can’t make a single oven bake faster.", citations: [1, 2])
         ]))
         let readers = ["explain", "explain-dark"].map { ($0, AnyView(Reader(session: reading))) }
-            + [("knowledge", AnyView(search))]
+            + [("knowledge", AnyView(search)), ("knowledge-empty-dark", AnyView(KnowledgeView())),
+               ("knowledge-no-results", AnyView(KnowledgeView(question: "Saffron", hits: [], answer: .init(points: []))))]
         for (name, editor) in cases.map({ ($0.0, AnyView($0.1)) }) + readers {
-            let size = name == "knowledge" ? NSSize(width: 660, height: 630)
+            let isSearch = name.hasPrefix("knowledge")
+            let size = name == "knowledge-no-results" ? NSSize(width: 540, height: 450)
+                : isSearch ? NSSize(width: 660, height: 630)
                 : NSSize(width: 550, height: name.hasPrefix("explain") ? 630 : 464)
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.title = "Personal Knowledge Search"
-            window.titleVisibility = name == "knowledge" ? .visible : .hidden
-            window.titlebarAppearsTransparent = name != "knowledge"
+            window.titleVisibility = isSearch ? .visible : .hidden
+            window.titlebarAppearsTransparent = !isSearch
             window.appearance = NSAppearance(named: name.hasSuffix("dark") ? .darkAqua : .aqua)
-            let host = NSHostingView(rootView: editor.ignoresSafeArea(edges: name == "knowledge" ? [] : .all))
+            let host = NSHostingView(rootView: editor.ignoresSafeArea(edges: isSearch ? [] : .all))
             window.contentView = host
             window.center()
             window.makeKeyAndOrderFront(nil)
