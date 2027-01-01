@@ -10,7 +10,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "explain" || info.editable || !info.selectionText || !url) return
   const tabId = tab?.id
   try {
-    await send("explain", url, { selection: info.selectionText })
+    await send("explain", url, { selection: info.selectionText, title: info.frameUrl ? undefined : tab?.title })
     await chrome.action.setBadgeText({ tabId, text: "" })
   } catch {
     await chrome.action.setBadgeText({ tabId, text: "!" })

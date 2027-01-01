@@ -7,8 +7,8 @@
     <key>CFBundleIdentifier</key><string>com.sadrzadehsina.Tidyline</string>
     <key>CFBundleExecutable</key><string>Tidyline</string>
     <key>CFBundleIconFile</key><string>Tidyline.icns</string>
-    <key>CFBundleShortVersionString</key><string>1.7.2</string>
-    <key>CFBundleVersion</key><string>14</string>
+    <key>CFBundleShortVersionString</key><string>1.8.0</string>
+    <key>CFBundleVersion</key><string>15</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>

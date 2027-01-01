@@ -94,9 +94,9 @@ struct FocusedField: SelectionTarget {
     }
 
     // Chat bubbles may leave focus on an empty composer or expose only the window.
-    // Only Translate can use this fallback, and only through the read-only capture path.
+    // Restrict this fallback to read-only translation and explicit highlight capture.
     static func allowsWindowCopy(action: QuickAction, bundle: String?) -> Bool {
-        guard action == .translate, let bundle else { return false }
+        guard action == .translate || action == .save, let bundle else { return false }
         return ["ru.keepcoder.Telegram", "org.telegram.desktop", "net.whatsapp.WhatsApp",
                 "com.microsoft.teams", "com.microsoft.teams2", "com.google.Chrome",
                 "com.apple.Safari", "com.microsoft.edgemac", "org.mozilla.firefox"].contains(bundle)
@@ -327,11 +327,17 @@ extension FocusedField {
         return url.standardizedFileURL.absoluteString
     }
 
-    func readingOrigin(for passage: String) async -> ReadingOrigin {
+    func selectionOrigin() -> ReadingOrigin {
         guard reading, document, (try? current()) != nil else { return ReadingOrigin() }
         let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         guard let identity = documentIdentity(bundle: bundle) else { return ReadingOrigin() }
-        let origin = ReadingOrigin(identity: identity)
+        return ReadingOrigin(identity: identity, title: window.attribute(kAXTitleAttribute) as? String)
+    }
+
+    func readingOrigin(for passage: String) async -> ReadingOrigin {
+        var origin = selectionOrigin()
+        guard let identity = origin.identity else { return origin }
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         guard let source = try? await ReadingLibrary.shared.source(identity: identity),
               Self.canReadNearby(bundle: bundle, role: field.attribute(kAXRoleAttribute) as? String,
                                  editable: directlyWritable || field.writable(kAXValueAttribute)
@@ -355,6 +361,7 @@ extension FocusedField {
         let left = text.substring(to: range.location - start).split(whereSeparator: \.isNewline).suffix(2)
         let right = text.substring(from: end - start).split(whereSeparator: \.isNewline).prefix(1)
         let nearby = (Array(left) + Array(right)).joined(separator: "\n")
-        return ReadingOrigin(identity: identity, nearby: nearby.isEmpty ? nil : nearby)
+        origin.nearby = nearby.isEmpty ? nil : nearby
+        return origin
     }
 }

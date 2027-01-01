@@ -21,7 +21,7 @@ struct BrowserRequest: Decodable, Sendable {
             if let source = try await library.source(identity: identity) { try await library.remove(source) }
         case .explain:
             guard let selection, !Draft(message: selection).isBlank else { throw SelectionError.empty }
-            await explain(selection, ReadingOrigin(identity: identity))
+            await explain(selection, ReadingOrigin(identity: identity, title: title))
         case .status: break
         }
         let source = try await library.source(identity: identity)

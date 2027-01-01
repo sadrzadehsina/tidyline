@@ -60,9 +60,9 @@ test("right click supplies URL and selection only on non-editable pages", async 
   runInNewContext(read("worker.js"), { chrome })
   const info = { menuItemId: "explain", pageUrl: url, selectionText: "This sentence." }
   await clicked({ ...info, editable: true })
-  await clicked(info)
+  await clicked(info, { title: "Test page" })
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["com.sadrzadehsina.tidyline",
-    { action: "explain", url, selection: info.selectionText }]])
+    { action: "explain", url, selection: info.selectionText, title: "Test page" }]])
 })
 
 test("popup extracts on click, refreshes the same URL and removes it", async () => {

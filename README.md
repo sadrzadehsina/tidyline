@@ -7,6 +7,7 @@
 </p>
 <p align="center">
   <a href="#get-started">Get started</a> ·
+  <a href="#personal-knowledge-search">Search your library</a> ·
   <a href="#connect-google-chrome">Connect Chrome</a> ·
   <a href="#use-a-selection-in-another-mac-app">Keyboard shortcuts</a>
 </p>
@@ -52,9 +53,29 @@ Click the source to inspect excerpts, choose **Change source → Paste Nearby Te
 
 Books use only text before the selection by default. Select a book in the library and turn on **Use entire book** to allow later excerpts. Page and chapter labels depend on the document. Scans without text and protected books are unsupported.
 
-Search the library by title, author or location. Select a source to disable it, refresh it or remove it. Refreshing a book reads the original file at its saved path. **Clear Reading Library** removes all saved sources and preferences. Neither removal action changes your original files.
+Filter the library by title, author or location. Select a source to disable it, refresh it or remove it. Refreshing a book reads the original file at its saved path. **Clear Reading Library** removes all saved sources and preferences. Neither removal action changes your original files.
 
-### Connect Google Chrome
+## Save a highlight
+
+You can keep a single passage without importing the article. Select text in another app and press **⌥ S** to save it directly on your Mac without calling Codex. Or click **Save to Library** in the Explain or Translate reader to keep the original and its explanation or translation. Follow-up questions, answers and nearby text stay out of the highlight. Reading and translating alone never save a highlight.
+
+Open **Reading Library → Highlights**, select an entry and choose **View highlight** to read it. Each highlight has its own date and, when available, the page title and web address. Removing an article leaves separately saved highlights in place. Disable a highlight to exclude it from search, or remove it to delete it from the library and index.
+
+## Personal Knowledge Search
+
+Click the magnifying glass in Tidyline, press **⌘ K** in the app, or use **⌥ F** from another app with Option shortcuts enabled. You can also choose **Ask Library** in Reading Library.
+
+1. Type a keyword or a question such as “What did I save last week about AI agents?” Matching excerpts appear locally as you type. Search matches words in the text, title or author. Try words from the source if you get no matches.
+2. Filter by source type and save date. **Auto** recognizes today, yesterday, last week, last month and the last 30 days. Dates refer to the most recent import or refresh. Only enabled sources are included. Books require **Use entire book** because a library search has no reading position to protect against spoilers.
+3. Press Return or **Ask** to send the question and up to ten matching excerpts to Codex. Click a numbered citation to jump to the supporting text. **Open** goes to the original page or book when available. Check the passages before relying on an answer.
+
+Search spans sources only here. Explain still uses one source at a time. Closing the search window clears the question and answer.
+
+<p align="center">
+  <img src="docs/knowledge.png" width="660" alt="An answer about extra cooks cites an article and a saved highlight, with both excerpts shown below.">
+</p>
+
+## Connect Google Chrome
 
 1. Build the app, put it in its usual location and open that copy. Keep it running.
 2. In Tidyline **Settings** (⌘ ,), click **Connect Chrome**. Repeat this step if you move the app. It registers the bundled helper only for the Tidyline extension.
@@ -105,6 +126,8 @@ Select a passage to explain or part of a draft to edit, then use one of these sh
 | ⇧ ⌥ Space | Open a separate Tidyline draft for review without sending anything to Codex |
 | ⌥ T | Read the English translation in a separate window |
 | ⌥ E | Explain the selection in a read-only window |
+| ⌥ S | Save the selection as a local highlight without using AI |
+| ⌥ F | Open Personal Knowledge Search without reading the selection |
 | Esc | Cancel a pending edit |
 
 New installations start with shortcuts off. Choose **Control + Option** or **Command + Option** to change the modifier keys if another app uses these combinations. These shortcuts take over the corresponding keys while enabled, including Option-based special characters.
@@ -134,7 +157,7 @@ This requires Codex’s mouse selection and copy on release, plus Herdr’s defa
 
 ## What leaves your Mac
 
-Tidyline reads the clipboard when you paste or when a shortcut needs the clipboard fallback. Choosing Polish or Translate sends the selected text or editor draft and any prompt to Codex through standard input. Explain sends the passage and optional prompt. When context is attached, it also sends the source title, heading, passage location and relevant excerpts (up to about 1,500 additional words, including the full article when short). You can inspect these in the reader. Saving a source stores its extracted text, identity (including its URL or file path), metadata and preferences in `~/Library/Application Support/Tidyline/Reading.sqlite` until removed. The library stays local and does not copy original books. Follow-ups include the visible explanation or answer, relevant question and, when requesting another example, up to three recent examples. Closing the reader discards the session. Each request uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline stores no message history and never sends messages to your recipients. Review names, facts and tone before sending.
+Tidyline reads the clipboard when you paste or when a shortcut needs the clipboard fallback. Choosing Polish or Translate sends the selected text or editor draft and any prompt to Codex through standard input. Explain sends the passage and optional prompt. When context is attached, it also sends the source title, heading, passage location and relevant excerpts (up to about 1,500 additional words, including the full article when short). You can inspect these in the reader. Saving a source stores its extracted text, identity (including its URL or file path), metadata and preferences in `~/Library/Application Support/Tidyline/Reading.sqlite` until removed. The library stays local and does not copy original books. Follow-ups include the visible explanation or answer, relevant question and, when requesting another example, up to three recent examples. Closing the reader discards the session. Explicitly saved highlights persist in the local library. Personal Knowledge Search sends the question, excerpt text, titles, save dates and passage labels only when you ask. It omits stored file paths and URLs from the request metadata. Each request uses your [ChatGPT sign-in and Codex allowance](https://developers.openai.com/codex/auth/). Tidyline runs [codex exec](https://developers.openai.com/codex/noninteractive/) in a temporary directory with an ephemeral session, read-only sandbox, web search off, and shell tools, apps, plugins and hooks disabled. Codex manages authentication. Tidyline keeps no automatic message history and never sends messages to your recipients. Review names, facts and tone before sending.
 
 ## Development
 

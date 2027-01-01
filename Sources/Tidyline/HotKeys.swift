@@ -1,7 +1,7 @@
 import Carbon.HIToolbox
 
 enum QuickAction: UInt32, CaseIterable {
-    case polish = 1, review, translate, cancel, explain
+    case polish = 1, review, translate, cancel, explain, save, search
 
     var title: String {
         switch self {
@@ -10,13 +10,15 @@ enum QuickAction: UInt32, CaseIterable {
         case .translate: "Translate to English"
         case .cancel: "Cancel"
         case .explain: "Explain selection"
+        case .save: "Save selection to Library"
+        case .search: "Personal Knowledge Search"
         }
     }
 
-    var readsDocument: Bool { self == .translate || self == .explain }
+    var readsDocument: Bool { self == .translate || self == .explain || self == .save }
 
     enum Destination: Equatable {
-        case polishInPlace, review, translation(MessageAction), explanation, cancel
+        case polishInPlace, review, translation(MessageAction), explanation, cancel, save, search
     }
 
     func destination(for text: String) -> Destination {
@@ -27,6 +29,8 @@ enum QuickAction: UInt32, CaseIterable {
             return .translation(detected == .polish ? .english : detected)
         case .review: return .review
         case .explain: return .explanation
+        case .save: return .save
+        case .search: return .search
         case .cancel: return .cancel
         }
     }
@@ -50,6 +54,8 @@ enum ShortcutSet: String, CaseIterable {
         }
         if action == .explain { return (kVK_ANSI_E, flags, prefix + "E") }
         if action == .translate { return (kVK_ANSI_T, flags, prefix + "T") }
+        if action == .save { return (kVK_ANSI_S, flags, prefix + "S") }
+        if action == .search { return (kVK_ANSI_F, flags, prefix + "F") }
         if action == .review { return (kVK_Space, flags | shiftKey, "⇧" + prefix + "Space") }
         return (kVK_Space, flags, prefix + "Space")
     }

@@ -283,3 +283,137 @@ private extension SourceContext {
     let schema = try #require(try JSONSerialization.jsonObject(with: Explainer.schema(contextual: true)) as? [String: Any])
     #expect((schema["required"] as? [String])?.contains("purpose") == true)
 }
+
+@Test @MainActor func onlyExplicitSavesCreateHighlights() async throws {
+    let f = try Fixture()
+    let explanation = Explanation(meaning: "The friends met again.", example: "Two classmates reunite.",
+                                  takeaway: "They are back together.")
+    let session = ReadingSession(passage: "They reunited.", library: f.library) { request in
+        if request.action == .ask { return Explanation(meaning: "A private follow-up", example: "", takeaway: "") }
+        return explanation
+    }
+    session.start(origin: ReadingOrigin(identity: f.address + "#fragment", nearby: "Private neighbor", title: "Reunion"))
+    while session.pending != nil { await Task.yield() }
+    session.question = "Private question"
+    await session.submit(.ask)?.value
+    #expect(try await f.library.sources().isEmpty)
+    let saved = try await f.library.saveHighlight(session.highlight)
+    #expect(saved.kind == .highlight && !saved.isBook && saved.title == "Reunion")
+    #expect(saved.link?.absoluteString == f.address)
+    #expect(try await f.library.saveHighlight(session.highlight) == saved)
+    let reopened = ReadingLibrary(directory: f.directory)
+    let body = try await reopened.pastedText(saved)
+    #expect(body.contains(session.passage) && body.contains(explanation.meaning))
+    #expect(!body.contains("Private"))
+    #expect(try await reopened.lookup(session.passage).matches.isEmpty)
+    let article = try await reopened.save(ReadingDocument(identity: f.address, title: "Reunion",
+        sections: [.init(paragraphs: [session.passage])]))
+    #expect(try await reopened.lookup(session.passage).matches.map(\.source) == [article])
+    try await reopened.remove(article)
+    #expect(try await reopened.sources() == [saved])
+    #expect(try await reopened.search(.init(question: "classmates")).first?.source == saved)
+    try await reopened.remove(saved)
+    #expect(try await reopened.search(.init(question: "classmates")).isEmpty)
+}
+
+@Test func knowledgeSearchScopeAndRemoval() async throws {
+    let f = try Fixture()
+    let article = try await f.library.save(f.article("River", "The river flooded the bridge."))
+    let highlight = try await f.library.saveHighlight(Highlight(text: "Un pont", translation: "A bridge"))
+    let book = try await f.library.save(ReadingDocument(kind: .pdf, identity: "file:///Users/private/secret.pdf",
+        title: "Town", sections: [.init(heading: "Storms", location: "Page 7", paragraphs: ["A bridge collapsed."])]))
+    let q = KnowledgeQuery(question: "What did I read about bridges?")
+    let initial = try await f.library.search(q)
+    #expect(Set(initial.map(\.source.id)) == [article.id, highlight.id])
+    #expect(try await f.library.search(.init(question: "bridge", scope: .book)).isEmpty)
+    try await f.library.configure(book, enabled: true, entireBook: true)
+    let hits = try await f.library.search(q)
+    #expect(hits.count == 3)
+    #expect(hits.map(\.id) == [1, 2, 3])
+    #expect(hits.contains { $0.location.contains("Storms · Page 7") })
+    #expect(hits.contains { $0.location.contains("Saved translation") })
+    #expect(try await f.library.search(.init(question: "bridge", scope: .highlight)).map(\.source) == [highlight])
+    let answer = try await f.library.ask(q, using: hits) { request in
+        let json = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+        #expect(!json.contains("example.org") && !json.contains("secret.pdf") && !json.contains(article.id))
+        return KnowledgeAnswer(points: [.init(text: "A crossing was damaged.", citations: [1, 3])])
+    }
+    #expect(answer.points.first?.citations == [1, 3])
+    try await f.library.configure(highlight, enabled: false, entireBook: false)
+    #expect(try await f.library.search(.init(question: "pont")).isEmpty)
+    await #expect(throws: LibraryError.changed) {
+        try await f.library.ask(q, using: hits) { _ in Issue.record("Sent a disabled source"); return .init(points: []) }
+    }
+    try await f.library.clear()
+    #expect(try await f.library.search(q).isEmpty)
+}
+
+@Test func knowledgeRejectsUnverifiedAndStaleCitations() async throws {
+    let f = try Fixture()
+    let library = f.library
+    let q = KnowledgeQuery(question: "museum")
+    let saved = try await library.saveHighlight(.init(text: "The museum opened."))
+    let hits = try await library.search(q)
+    #expect(hits.count == 1)
+    for ids in [[], [0], [1, 2]] {
+        await #expect(throws: PolishError.incomplete) {
+            try await library.ask(q, using: hits) { _ in .init(points: [.init(text: "Invalid", citations: ids)]) }
+        }
+    }
+    let empty = try await library.ask(q, using: []) { _ in
+        Issue.record("No evidence should never send a question"); return .init(points: [])
+    }
+    #expect(empty.points.isEmpty)
+    await #expect(throws: LibraryError.changed) {
+        try await library.ask(q, using: hits) { _ in
+            try await library.remove(saved)
+            return .init(points: [.init(text: "Removed", citations: [1])])
+        }
+    }
+}
+
+@Test func knowledgeDatesSnippetsAndRanking() async throws {
+    let f = try Fixture()
+    let paragraph = String(repeating: "before ", count: 300) + "AI agents can compare prices. " + String(repeating: "after ", count: 300)
+    let source = try await f.library.save(f.article("Shopping", paragraph))
+    let q = KnowledgeQuery(question: "What did I read last week about AI agents?")
+    #expect(q.terms == ["ai", "agent"])
+    let now = try #require(Calendar.current.date(byAdding: .weekOfYear, value: 1, to: source.date))
+    let result = try await f.library.search(q, now: now)
+    #expect(result.first?.text.contains("AI agents") == true)
+    #expect((result.first?.text.count ?? 0) <= 802)
+    #expect(try await f.library.search(q, now: source.date).isEmpty)
+    #expect(try await f.library.search(.init(question: "What did I save today?"), now: source.date).count == 1)
+    #expect(try await f.library.search(.init(question: "Shopping")).first?.source == source)
+    #expect(try await f.library.search(.init(question: "Zebrafish")).isEmpty)
+    #expect(try await f.library.search(.init(question: " \n ")).isEmpty)
+}
+
+@Test func upgradePreservesExistingLibrary() async throws {
+    let f = try Fixture()
+    let db = try LibraryDatabase(directory: f.directory)
+    try db.execute("""
+        ALTER TABLE source DROP COLUMN highlightURL;
+        PRAGMA user_version=1;
+        INSERT INTO source VALUES('original','article','Oak','','paste:oak',1,'revision');
+        INSERT INTO preference VALUES('original',1,0);
+        INSERT INTO section VALUES(1,'original',0,'','');
+        INSERT INTO passage VALUES(1,1,0,'Oak trees','oak trees');
+        """)
+    #expect(try await f.library.search(.init(question: "trees")).first?.source.title == "Oak")
+    try await f.library.saveHighlight(.init(text: "Oak sapling"))
+    #expect(try await f.library.sources().count == 2)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["TIDYLINE_CHECK_SEARCH"] == "1"))
+func liveKnowledgeAnswerWithSyntheticExcerpts() async throws {
+    let f = try Fixture()
+    try await f.library.save(f.article("Transit", "In Pine Village a flood closed the East Bridge on Monday."))
+    try await f.library.saveHighlight(.init(text: "In Pine Village volunteers opened a ferry while East Bridge was closed."))
+    let q = KnowledgeQuery(question: "Why did East Bridge close and how could people cross instead?")
+    let hits = try await f.library.search(q)
+    let result = try await f.library.ask(q, using: hits)
+    let text = result.points.map(\.text).joined(separator: " ").lowercased()
+    #expect(text.contains("flood") && text.contains("ferry"))
+    #expect(Set(result.points.flatMap(\.citations)).count == 2)
+}

@@ -7,7 +7,7 @@ enum LibraryWindow {
     private static let window: NSWindow = {
         let window = NSWindow(contentViewController: NSHostingController(rootView: LibraryView()))
         window.title = "Reading Library"
-        window.setContentSize(NSSize(width: 520, height: 510))
+        window.setContentSize(NSSize(width: 580, height: 570))
         window.isReleasedWhenClosed = false
         window.center()
         return window
@@ -32,29 +32,32 @@ private struct LibraryView: View {
     @State private var content = ""
     @State private var clearing = false
     @State private var removing: ReadingSource?
+    @State private var viewing: ReadingSource?
     @State private var work: Task<Void, Never>?
     private let library = ReadingLibrary.shared
 
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                TextField("Search articles and books…", text: $search)
+                TextField("Filter titles and authors…", text: $search)
                     .textFieldStyle(.roundedBorder)
+                Button("Ask Library…") { KnowledgeWindow.show() }
                 Menu {
                     Button("Paste Article…") { edit(nil) }
                     Button("PDF or EPUB…") { chooseBook() }
                 } label: { Label("Import", systemImage: "plus") }.fixedSize().disabled(work != nil)
             }
             List(selection: $selected) {
-                group("Articles", books: false)
-                group("Books", books: true)
+                group("Highlights", kinds: [.highlight])
+                group("Articles", kinds: [.article])
+                group("Books", kinds: [.pdf, .epub])
             }
             .listStyle(.inset)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay {
                 if sources.isEmpty {
                     ContentUnavailableView("No saved sources", systemImage: "books.vertical",
-                        description: Text("Import a book, paste an article or use the Chrome extension."))
+                        description: Text("Save a highlight from Explain or Translate, paste an article or import a book."))
                 }
             }
             if let source = sources.first(where: { $0.id == selected }) {
@@ -63,12 +66,17 @@ private struct LibraryView: View {
                         Text(verbatim: source.identity).lineLimit(1).truncationMode(.middle)
                             .foregroundStyle(.secondary).textSelection(.enabled)
                     }
-                    Toggle("Use as context", isOn: preference(source, entire: false))
+                    Toggle(source.kind == .highlight ? "Include in Personal Knowledge Search" : "Use as context",
+                           isOn: preference(source, entire: false))
                     if source.isBook {
                         Toggle("Use entire book (may reveal spoilers)", isOn: preference(source, entire: true))
                     }
                     HStack {
-                        Button("Refresh…") { refresh(source) }
+                        if source.kind == .highlight {
+                            Button("View highlight…") { viewing = source }
+                        } else {
+                            Button("Refresh…") { refresh(source) }
+                        }
                         Spacer()
                         Button("Remove…", role: .destructive) { removing = source }
                     }
@@ -84,9 +92,10 @@ private struct LibraryView: View {
                 }
             }
         }
-        .padding(18).frame(minWidth: 430, minHeight: 420)
+        .padding(18).frame(minWidth: 500, minHeight: 440)
         .background(Color.canvas).tint(Color.jade)
         .task { await load() }
+        .sheet(item: $viewing) { HighlightView(source: $0) }
         .onReceive(NotificationCenter.default.publisher(for: LibraryWindow.changed)) { _ in
             Task { await load() }
         }
@@ -107,9 +116,10 @@ private struct LibraryView: View {
         } message: { source in Text(verbatim: source.title) }
     }
 
-    private func group(_ name: String, books: Bool) -> some View {
+    private func group(_ name: String, kinds: [ReadingSource.Kind]) -> some View {
         let filtered = sources.filter {
-            $0.isBook == books && (search.isEmpty || [$0.title, $0.author, $0.identity].joined(separator: " ").localizedCaseInsensitiveContains(search))
+            kinds.contains($0.kind) && (search.isEmpty || [$0.title, $0.author, $0.highlightURL ?? $0.identity]
+                .joined(separator: " ").localizedCaseInsensitiveContains(search))
         }
         return Section(name) {
             ForEach(filtered) { source in
@@ -120,7 +130,7 @@ private struct LibraryView: View {
                     }
                     Spacer()
                     if !source.enabled { Text("Off").foregroundStyle(.secondary) }
-                    if books { Text(source.kind.rawValue.uppercased()) }
+                    if source.isBook { Text(source.kind.rawValue.uppercased()) }
                     else { Text(source.date, style: .date) }
                 }.tag(source.id).padding(.vertical, 4)
             }

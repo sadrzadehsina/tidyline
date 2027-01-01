@@ -32,6 +32,7 @@ final class QuickActions {
     func perform(_ action: QuickAction) {
         if action == .cancel { cancel(); return }
         guard work == nil, shortcuts != .off, problem == nil else { return }
+        if action == .search { KnowledgeWindow.show(); return }
         refreshPermission()
         guard trusted else {
             // Only prompt from Settings. An old build may already appear enabled.
@@ -63,7 +64,15 @@ final class QuickActions {
                 switch action.destination(for: original) {
                 case .translation(let language):
                     indicator.hide()
-                    PassageWindow.translate(original, action: language, source: NSWorkspace.shared.frontmostApplication)
+                    PassageWindow.translate(original, action: language, source: NSWorkspace.shared.frontmostApplication,
+                                            origin: field.selectionOrigin())
+                    return
+                case .save:
+                    let highlight = Highlight(text: original, origin: field.selectionOrigin())
+                    guard stamp == InputStamp() else { throw SelectionError.changed }
+                    try await ReadingLibrary.shared.saveHighlight(highlight)
+                    NotificationCenter.default.post(name: LibraryWindow.changed, object: nil)
+                    indicator.show("Highlight saved to Reading Library.")
                     return
                 case .explanation:
                     let origin = await field.readingOrigin(for: original)
@@ -76,7 +85,7 @@ final class QuickActions {
                     indicator.hide()
                     PassageWindow.review(original)
                     return
-                case .cancel: return
+                case .cancel, .search: return
                 case .polishInPlace: break
                 }
                 watching = Task {
@@ -181,9 +190,9 @@ final class PassageWindow: NSWindowController, NSWindowDelegate {
         present(window)
     }
 
-    static func translate(_ text: String, action: MessageAction, source: NSRunningApplication?) {
+    static func translate(_ text: String, action: MessageAction, source: NSRunningApplication?, origin: ReadingOrigin) {
         let window = makeWindow(title: "Translation", height: 420)
-        let reader = TranslationReader(original: text, action: action) { [weak window] in
+        let reader = TranslationReader(original: text, action: action, origin: origin) { [weak window] in
             window?.performClose(nil)
         }
         window.contentView = NSHostingView(rootView: reader

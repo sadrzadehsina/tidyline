@@ -42,16 +42,31 @@ func makeScreens() {
                 purpose: "This explains why adding more cooks may help less in a small kitchen."
             ), support: ReadingSupport(match: match, context: context)
         )
+        let highlight = ReadingSource(id: "example", kind: .highlight, title: "Lessons from a bakery",
+                                      author: "", identity: "highlight:example", date: source.date,
+                                      enabled: true, entireBook: false, revision: "example")
+        let search = KnowledgeView(question: "Why do extra cooks help less?", hits: [
+            KnowledgeHit(id: 1, source: source, location: "Diminishing returns · ¶ 2",
+                         text: "When the kitchen gets crowded, extra cooks spend more time waiting for space."),
+            KnowledgeHit(id: 2, source: highlight, location: "Original text · ¶ 1",
+                         text: "At the bakery, even three cooks had to share a single oven.")
+        ], answer: KnowledgeAnswer(points: [
+            .init(text: "Extra cooks have to wait for the same space or equipment. A second pair of hands can’t make a single oven bake faster.", citations: [1, 2])
+        ]))
         let readers = ["explain", "explain-dark"].map { ($0, AnyView(Reader(session: reading))) }
+            + [("knowledge", AnyView(search))]
         for (name, editor) in cases.map({ ($0.0, AnyView($0.1)) }) + readers {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: name.hasPrefix("explain") ? 630 : 464),
+            let size = name == "knowledge" ? NSSize(width: 660, height: 630)
+                : NSSize(width: 550, height: name.hasPrefix("explain") ? 630 : 464)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
+            window.title = "Personal Knowledge Search"
+            window.titleVisibility = name == "knowledge" ? .visible : .hidden
+            window.titlebarAppearsTransparent = name != "knowledge"
             window.appearance = NSAppearance(named: name.hasSuffix("dark") ? .darkAqua : .aqua)
-            let host = NSHostingView(rootView: editor.ignoresSafeArea())
+            let host = NSHostingView(rootView: editor.ignoresSafeArea(edges: name == "knowledge" ? [] : .all))
             window.contentView = host
             window.center()
             window.makeKeyAndOrderFront(nil)

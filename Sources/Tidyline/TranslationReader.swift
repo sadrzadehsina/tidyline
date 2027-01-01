@@ -4,6 +4,7 @@ import SwiftUI
 struct TranslationReader: View {
     let original: String
     let action: MessageAction
+    let origin: ReadingOrigin
     let close: () -> Void
     @State private var result: Revision?
     @State private var failure: String?
@@ -22,6 +23,8 @@ struct TranslationReader: View {
             }.frame(height: 58)
             if let result {
                 ResultPaper(revision: result, action: action, original: original, showOriginal: false)
+                SaveHighlightButton(highlight: Highlight(text: original, origin: origin, translation: result.polished))
+                    .padding(.top, 14)
             } else {
                 Paper {
                     if let failure {

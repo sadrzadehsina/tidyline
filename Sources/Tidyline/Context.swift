@@ -60,6 +60,7 @@ struct PassageMatch: Identifiable, Equatable, Sendable {
 struct ReadingOrigin: Sendable {
     var identity: String?
     var nearby: String?
+    var title: String?
 }
 
 struct ReadingSupport: Sendable {
@@ -136,7 +137,7 @@ extension ReadingLibrary {
                 SELECT DISTINCT s.source FROM search JOIN passage p ON search.rowid=p.id
                 JOIN section s ON s.id=p.section WHERE search MATCH ?
                 """, ["\"\(anchor)\""]).map { $0[0] }
-            candidates = try sources().filter { $0.enabled && ids.contains($0.id) }
+            candidates = try sources().filter { $0.enabled && $0.kind != .highlight && ids.contains($0.id) }
         }
         for source in candidates {
             try Task.checkCancellation()

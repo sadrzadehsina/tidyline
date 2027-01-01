@@ -19,6 +19,8 @@ struct Tidyline: App {
                     .keyboardShortcut(.return, modifiers: [.command, .shift])
                 Button("Edit Original") { NotificationCenter.default.post(name: .editDraft, object: nil) }
                     .keyboardShortcut("[")
+                Divider()
+                Button("Personal Knowledge Search…") { KnowledgeWindow.show() }.keyboardShortcut("k")
             }
         }
         Settings { Preferences() }
@@ -51,6 +53,7 @@ private struct TidylineMenu: View {
             NSApp.activate()
         }
         Button("Reading Library…") { LibraryWindow.show() }
+        Button("Personal Knowledge Search…") { KnowledgeWindow.show() }
         if actions.canCancel {
             Button("Cancel Quick Edit") { actions.cancel() }
         }

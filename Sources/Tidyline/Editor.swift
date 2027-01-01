@@ -56,6 +56,8 @@ struct Editor: View {
             }
             .frame(maxWidth: .infinity)
             HStack(spacing: 14) {
+                Button { KnowledgeWindow.show() } label: { Image(systemName: "magnifyingglass") }
+                    .help("Personal Knowledge Search (⌘K)").accessibilityLabel("Personal Knowledge Search")
                 if revision != nil || draft != Draft() {
                     Button { reset() } label: { Image(systemName: "square.and.pencil") }
                         .help("New message (⇧⌘↩)")

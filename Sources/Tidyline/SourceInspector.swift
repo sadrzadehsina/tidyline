@@ -71,7 +71,7 @@ struct SourceInspector: View {
         }
         .padding(16).frame(width: 365).buttonStyle(.automatic)
         .task {
-            do { sources = try await ReadingLibrary.shared.sources().filter(\.enabled) }
+            do { sources = try await ReadingLibrary.shared.sources().filter { $0.enabled && $0.kind != .highlight } }
             catch { self.error = error.localizedDescription }
         }
     }

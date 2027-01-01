@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 
 struct ReadingSource: Identifiable, Equatable, Sendable {
-    enum Kind: String, Sendable { case article, pdf, epub }
+    enum Kind: String, Sendable { case article, pdf, epub, highlight }
     let id: String
     let kind: Kind
     let title: String
@@ -12,8 +12,13 @@ struct ReadingSource: Identifiable, Equatable, Sendable {
     let enabled: Bool
     let entireBook: Bool
     let revision: String
-    var isBook: Bool { kind != .article }
+    var highlightURL: String?
+    var isBook: Bool { kind == .pdf || kind == .epub }
     var web: Bool { identity.hasPrefix("http:") || identity.hasPrefix("https:") }
+    var link: URL? {
+        if let highlightURL, let url = Self.webIdentity(highlightURL) { return URL(string: url) }
+        return web || isBook ? URL(string: identity) : nil
+    }
 
     static func webIdentity(_ address: String) -> String? {
         guard var url = URLComponents(string: address),
@@ -27,7 +32,7 @@ struct ReadingSource: Identifiable, Equatable, Sendable {
     }
 }
 
-struct ReadingSection: Codable, Sendable {
+struct ReadingSection: Codable, Equatable, Sendable {
     var heading: String = ""
     var location: String = ""
     var paragraphs: [String]
@@ -39,6 +44,7 @@ struct ReadingDocument: Sendable {
     var title: String
     var author = ""
     var sections: [ReadingSection]
+    var highlightURL: String?
 }
 
 enum LibraryError: LocalizedError {
@@ -94,7 +100,15 @@ final class LibraryDatabase {
                 PRAGMA user_version=1;
                 COMMIT;
                 """)
-        case "1": break
+            fallthrough
+        case "1":
+            try execute("""
+                BEGIN IMMEDIATE;
+                ALTER TABLE source ADD COLUMN highlightURL TEXT;
+                PRAGMA user_version=2;
+                COMMIT;
+                """)
+        case "2": break
         default: throw LibraryError.storage
         }
         if sqlite3_libversion_number() >= 3_042_000 {
@@ -150,13 +164,13 @@ actor ReadingLibrary {
 
     func sources() throws -> [ReadingSource] {
         try db.rows("""
-            SELECT id,kind,title,author,identity,imported,enabled,entire,revision
+            SELECT id,kind,title,author,identity,imported,enabled,entire,revision,COALESCE(highlightURL,'')
             FROM source JOIN preference ON preference.source=source.id ORDER BY imported DESC
             """).map { row in
             guard let kind = ReadingSource.Kind(rawValue: row[1]), let date = Double(row[5]) else { throw LibraryError.storage }
             return ReadingSource(id: row[0], kind: kind, title: row[2], author: row[3], identity: row[4],
                                  date: Date(timeIntervalSince1970: date), enabled: row[6] == "1",
-                                 entireBook: row[7] == "1", revision: row[8])
+                                 entireBook: row[7] == "1", revision: row[8], highlightURL: row[9].isEmpty ? nil : row[9])
         }
     }
 
@@ -176,10 +190,10 @@ actor ReadingLibrary {
             if let old, previous != old { throw LibraryError.changed }
             let id = previous?.id ?? UUID().uuidString
             try connection.rows("""
-                INSERT INTO source VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                INSERT INTO source VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     title=excluded.title,author=excluded.author,imported=excluded.imported,revision=excluded.revision
                 """, [id, document.kind.rawValue, title, document.author, document.identity,
-                      String(Date().timeIntervalSince1970), UUID().uuidString])
+                      String(Date().timeIntervalSince1970), UUID().uuidString, document.highlightURL ?? ""])
             try connection.rows("INSERT INTO preference(source) VALUES(?) ON CONFLICT(source) DO UPDATE SET enabled=1", [id])
             try connection.rows("DELETE FROM section WHERE source=?", [id])
             var position = 0

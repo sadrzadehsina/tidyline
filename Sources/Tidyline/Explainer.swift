@@ -115,6 +115,12 @@ final class ReadingSession {
     private let respond: @Sendable (ReadingRequest) async throws -> Explanation
     private var recentExamples: [String] = []
     private var reading: Explanation?
+    private var origin = ReadingOrigin()
+    var highlight: Highlight {
+        let source = support?.match.source
+        let metadata = ReadingOrigin(identity: source?.identity ?? origin.identity, title: source?.title ?? origin.title)
+        return Highlight(text: passage, origin: metadata, explanation: reading)
+    }
     private var answer: Explanation?
     private(set) var currentQuestion: String?
     var page: Explanation? { answer ?? reading }
@@ -136,6 +142,7 @@ final class ReadingSession {
 
     func start(origin: ReadingOrigin = .init(), chosen: ReadingSource? = nil, match: PassageMatch? = nil) {
         cancel()
+        if chosen == nil && match == nil { self.origin = ReadingOrigin(identity: origin.identity, title: origin.title) }
         failure = nil
         inspecting = false
         pending = .explain

@@ -31,7 +31,7 @@ struct Preferences: View {
             } else {
                 Text("Checking sign-in…")
             }
-            Text("Each request uses your Codex allowance. Explain sends the passage, relevant source excerpts, prompt, explanation and question to Codex. Closing the reader clears its session.")
+            Text("Explain sends the passage, relevant context and follow-ups to Codex. Search is local until you ask a question, which sends matching excerpts. Each request uses your Codex allowance.")
                 .font(.body).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
                 Link("Codex setup ↗", destination: URL(string: "https://developers.openai.com/codex/cli/")!)
@@ -64,7 +64,7 @@ struct Preferences: View {
 
     @ViewBuilder private var shortcutSettings: some View {
         Label("Global shortcuts", systemImage: "keyboard").font(.title2.bold())
-        Text("Translate and Explain open read-only windows. Polish replaces the selection in place. These actions send the selection to Codex. Review opens a separate draft.")
+        Text("Translate and Explain open readers. Polish edits in place. These actions send the selection to Codex. Save stores a local highlight. Review opens a draft.")
             .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
         Picker("Shortcut set", selection: Binding(get: { actions.shortcuts }, set: { actions.configure($0) })) {
             ForEach(ShortcutSet.allCases, id: \.self) { set in

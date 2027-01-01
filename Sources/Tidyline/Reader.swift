@@ -35,14 +35,18 @@ struct Reader: View {
                 .popover(isPresented: $session.inspecting, arrowEdge: .bottom) {
                     SourceInspector(session: session)
                 }.padding(.bottom, 14)
-                Button { showOriginal.toggle() } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: showOriginal || session.page == nil ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("Original text").fontWeight(.semibold)
-                    }.foregroundStyle(Color.muted)
-                }.accessibilityValue(showOriginal || session.page == nil ? "Expanded" : "Collapsed")
-                .disabled(session.page == nil)
+                HStack {
+                    Button { showOriginal.toggle() } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: showOriginal || session.page == nil ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("Original text").fontWeight(.semibold)
+                        }.foregroundStyle(Color.muted)
+                    }.accessibilityValue(showOriginal || session.page == nil ? "Expanded" : "Collapsed")
+                    .disabled(session.page == nil)
+                    Spacer()
+                    SaveHighlightButton(highlight: session.highlight).disabled(session.pending != nil)
+                }
                 Rule().padding(.vertical, 14)
                 ScrollViewReader { proxy in
                     content
