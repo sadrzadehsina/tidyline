@@ -139,7 +139,7 @@ private final class Indicator {
         hide()
         let view = NSHostingView(rootView: HStack(spacing: 10) {
             if hint != nil { ProgressView().controlSize(.small) }
-            else { Image(systemName: "paperplane.fill").foregroundStyle(Color.jade) }
+            else { Image.tidylineLogo }
             Text(message).font(.system(size: 14, weight: .medium))
                 .frame(maxWidth: 350, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             if let hint { Text(hint).foregroundStyle(Color.muted).font(.callout) }

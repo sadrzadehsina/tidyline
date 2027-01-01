@@ -51,7 +51,7 @@ struct Editor: View {
     private var header: some View {
         ZStack(alignment: .trailing) {
             HStack(spacing: 7) {
-                Image(systemName: "paperplane.fill").foregroundStyle(Color.jade)
+                Image.tidylineLogo
                 Text("Tidyline").font(.system(size: 17, weight: .bold, design: .rounded))
             }
             .frame(maxWidth: .infinity)

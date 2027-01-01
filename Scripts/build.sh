@@ -12,7 +12,7 @@ cp -Rf "$bin/ZIPFoundation_ZIPFoundation.bundle" "$app/Contents/Resources/"
 codesign --force --sign "${TIDYLINE_SIGNING_IDENTITY:--}" "$app/Contents/Helpers/TidylineHost"
 cp "$bin/Tidyline" "$app/Contents/MacOS/"
 cp Assets/Info.plist "$app/Contents/"
-swift Scripts/Icon.swift
+swift Scripts/Icon.swift "$app/Contents/Resources"
 iconutil -c icns .build/Tidyline.iconset -o "$app/Contents/Resources/Tidyline.icns"
 codesign --force --sign "${TIDYLINE_SIGNING_IDENTITY:--}" "$app"
 codesign --verify --deep --strict "$app"

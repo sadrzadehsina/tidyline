@@ -1,6 +1,19 @@
-# Tidyline
+<p align="center">
+  <img src="Assets/Tidyline.svg" alt="" width="96" height="96">
+</p>
+<h1 align="center">Tidyline</h1>
+<p align="center">
+  Polish drafts, translate selections and understand difficult passages on your Mac.
+</p>
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#connect-google-chrome">Connect Chrome</a> ·
+  <a href="#use-a-selection-in-another-mac-app">Keyboard shortcuts</a>
+</p>
 
-A tiny native Mac app for polishing messages, translating French or Italian into English, and explaining difficult passages in easy English. Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
+## Polish a message
+
+Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
 
 <p>
 <img src="docs/draft.png" width="48%" alt="Draft with a custom editing prompt">
@@ -22,7 +35,7 @@ The reader shows a plain English version, one everyday example and the main idea
 
 ### Read with context
 
-Open **Reading Library** from the paper plane in the menu bar or from the source at the top of the reader. Choose **Import** to paste an article or select a text-based PDF or an unprotected EPUB. Importing and indexing use no AI. Keep reading in your preferred app and press **⌥ E** on a selection. Pasting a selection into the editor and clicking **Explain** also works.
+Open **Reading Library** from the **T** in the Mac menu bar or from the source at the top of the reader. Choose **Import** to paste an article or select a text-based PDF or an unprotected EPUB. Importing and indexing use no AI. Keep reading in your preferred app and press **⌥ E** on a selection. Pasting a selection into the editor and clicking **Explain** also works.
 
 Tidyline looks for the selected words in the enabled source. When the document identity is unavailable or the passage appears more than once, choose the source and location in the reader or use **Selection only**. If the source has changed, refresh it. The reader can also use nearby text from a supported, enabled read-only document in Chrome or Preview when the saved words no longer match.
 
@@ -37,7 +50,7 @@ Search the library by title, author or location. Select a source to disable it, 
 1. Build the app, put it in its usual location and open that copy. Keep it running.
 2. In Tidyline **Settings** (⌘ ,), click **Connect Chrome**. Repeat this step if you move the app. It registers the bundled helper only for the Tidyline extension.
 3. In Chrome, open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select `dist/Tidyline Chrome`. Keep that folder in place. After rebuilding, click **Reload** on the extension.
-4. Open an article, click the extension and choose **Use this article as context**. Once ready, select a passage and press **⌥ E**. For a selection Chrome doesn’t expose through Accessibility, right-click and choose **Explain with Tidyline**. This action works even with global shortcuts off.
+4. Open an article, click the violet **Tidyline** icon and choose **Use this article as context**. Once ready, select a passage and press **⌥ E**. For a selection Chrome doesn’t expose through Accessibility, right-click and choose **Explain with Tidyline**. This action works even with global shortcuts off.
 5. Reopening the same saved URL reuses the article. Use **Refresh article** in the extension to replace a changed copy, or **Remove saved context** to forget it. Refresh from the library opens the article in Chrome for this step.
 
 The extension reads a page only on user action. It sends data through a local helper and has no AI credentials, history permission or background page monitor. If Chrome blocks extraction, use **Import → Paste Article…** instead.
@@ -71,7 +84,7 @@ The build script creates a locally signed app for this Mac. You can copy it into
 
 ## Use a selection in another Mac app
 
-Open **Settings** (⌘ ,), choose **Option** under **Shortcut set**, then click **Allow Accessibility…**. Turn on Tidyline in **System Settings → Privacy & Security → Accessibility**. Keep Tidyline running. Closing its editor leaves the paper plane in the menu bar. Use that menu to reopen the editor or quit.
+Open **Settings** (⌘ ,), choose **Option** under **Shortcut set**, then click **Allow Accessibility…**. Turn on Tidyline in **System Settings → Privacy & Security → Accessibility**. Keep Tidyline running. Closing its editor leaves the **T** in the menu bar. Use that menu to reopen the editor or quit.
 
 **Already enabled after an update?** A locally signed build can have a different identity from the previous one. Click **Show app in Finder** in Tidyline Settings. In the Accessibility list, select Tidyline, click **−**, then drag the app from Finder into the list and enable it. Click **Check again** in Tidyline Settings and look for **Accessibility allowed**. If needed, quit and reopen that same copy.
 

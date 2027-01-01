@@ -2,9 +2,23 @@
   "manifest_version": 3,
   "name": "Tidyline",
   "description": "Save article context on this Mac and explain selected passages with Tidyline.",
-  "version": "1.5.0",
+  "version": "1.5.1",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAy96ayOXwDe23dqBwr/2aTPffCRousGOLnjjfBPFaC+GVd+Kt0P4Ii4pjB70E2Ec3cdLi5S+IR0pFOwBfZr6Le+gDrgFsXxI/JWbgDxLMGRmeyDqcNnDAg9o2igYYvXuubFRP7xDrYeB1ISYGIULcGwheeHSSqXfLmqo/+VVKptTD5Nc1TTktJ5Sconl226WYvYNg8rwbx5tzp10Ybkc48jz3hKtRZ8obH6M71AEGy3cTKYtG4xW0dsqectCQ6uL4gGYq/ePtToBHi8eNamdL6ttb1NykF2JHdgS0lSEmSH1l2gwhjbzy+JYXxmvM4GtYfkonEhgU7vqYF+y3bSh2tQIDAQAB",
-  "action": { "default_popup": "popup.html" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "24": "icons/24.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
   "background": { "service_worker": "worker.js" },
   "permissions": ["activeTab", "scripting", "contextMenus", "nativeMessaging"]
 }

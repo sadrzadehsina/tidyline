@@ -3,12 +3,12 @@
 <title>Tidyline</title>
 <style>
   body { margin: 18px; width: 238px; font: 14px/1.45 system-ui; color: #192d29; background: #f4f5f0 }
-  strong { font-size: 17px; color: #036956 }
+  strong { display: flex; align-items: center; gap: 8px; font-size: 17px }
   button { width: 100%; background: #036956; color: white; font: inherit; border: 0; border-radius: 10px; padding: 9px; cursor: pointer }
   #remove { background: transparent; color: #9a482e; margin-top: 6px }
   :disabled { opacity: .6 }
 </style>
-<strong>Tidyline</strong>
+<strong><img src="icons/48.png" width="24" height="24" alt="">Tidyline</strong>
 <p role="status">Checking context…</p>
 <button id="save" hidden>Use this article as context</button>
 <button id="remove" hidden>Remove saved context</button>

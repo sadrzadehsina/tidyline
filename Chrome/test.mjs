@@ -5,8 +5,22 @@ import { readFileSync } from "node:fs"
 import { runInNewContext } from "node:vm"
 import { JSDOM } from "jsdom"
 
-const read = file => readFileSync("../dist/Tidyline Chrome/" + file, "utf8")
+const bytes = file => readFileSync("../dist/Tidyline Chrome/" + file)
+const read = file => bytes(file).toString("utf8")
 const url = "https://example.org/article"
+
+test("the extension and toolbar ship correctly sized PNG icons", () => {
+  const { icons, action } = JSON.parse(read("manifest.json"))
+  for (const sizes of [icons, action.default_icon]) {
+    assert.ok(sizes[16] && sizes[32])
+    for (const [size, file] of Object.entries(sizes)) {
+      const png = bytes(file)
+      assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a")
+      assert.equal(png.readUInt32BE(16), Number(size))
+      assert.equal(png.readUInt32BE(20), Number(size))
+    }
+  }
+})
 
 test("unpacked key matches the restricted native host", () => {
   const manifest = JSON.parse(read("manifest.json"))

@@ -22,9 +22,22 @@ struct Tidyline: App {
             }
         }
         Settings { Preferences() }
-        MenuBarExtra("Tidyline", systemImage: "paperplane.fill") {
+        MenuBarExtra {
             TidylineMenu()
+        } label: {
+            Image.tidylineMark.accessibilityLabel("Tidyline")
         }
+    }
+}
+
+extension Image {
+    // Bare SwiftPM executables run without the app bundle's generated images.
+    static var tidylineLogo: Image {
+        NSImage(named: "TidylineLogo").map(Image.init(nsImage:)) ?? Image(systemName: "t.square.fill")
+    }
+
+    static var tidylineMark: Image {
+        NSImage(named: "TidylineMarkTemplate").map(Image.init(nsImage:)) ?? Image(systemName: "t.square.fill")
     }
 }
 
