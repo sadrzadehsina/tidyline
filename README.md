@@ -11,6 +11,15 @@
   <a href="#use-a-selection-in-another-mac-app">Keyboard shortcuts</a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/shortcuts.png">
+    <img src="docs/shortcuts.gif" width="880" alt="Select text in another app. Option–Space polishes a draft in place. Option–T shows an English translation and Option–E explains a passage, both in separate windows.">
+  </picture>
+  <br>
+  <sub>To try these examples, choose <strong>Option</strong> in <a href="#use-a-selection-in-another-mac-app">shortcut settings</a>.</sub>
+</p>
+
 ## Polish a message
 
 Paste your draft, add an optional instruction like “Keep it friendly and short,” and press **⌘ Return**. Press it again to copy the revised message. Up to three grammar notes explain the changes in simple English.
