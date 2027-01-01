@@ -13,13 +13,21 @@ enum QuickAction: UInt32, CaseIterable {
         }
     }
 
-    func messageAction(for text: String) -> MessageAction? {
+    var readsDocument: Bool { self == .translate || self == .explain }
+
+    enum Destination: Equatable {
+        case polishInPlace, review, translation(MessageAction), explanation, cancel
+    }
+
+    func destination(for text: String) -> Destination {
         switch self {
-        case .polish: return .polish
+        case .polish: return .polishInPlace
         case .translate:
             let detected = MessageAction.detect(text)
-            return detected == .polish ? .english : detected
-        case .review, .cancel, .explain: return nil
+            return .translation(detected == .polish ? .english : detected)
+        case .review: return .review
+        case .explain: return .explanation
+        case .cancel: return .cancel
         }
     }
 }

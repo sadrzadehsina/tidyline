@@ -37,6 +37,7 @@ private struct TidylineMenu: View {
             openWindow(id: "editor")
             NSApp.activate()
         }
+        Button("Reading Library…") { LibraryWindow.show() }
         if actions.canCancel {
             Button("Cancel Quick Edit") { actions.cancel() }
         }
@@ -68,6 +69,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if CommandLine.arguments.contains("--design-book") { makeScreens(); return }
         #endif
+        try? ChromeConnection.start()
         QuickActions.shared.configure(QuickActions.shared.shortcuts)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

@@ -15,6 +15,26 @@ struct Reader: View {
                     .foregroundStyle(Color.muted).padding(.trailing, 4)
             }.frame(height: 58)
             Paper {
+                Button { session.inspecting.toggle() } label: {
+                    HStack {
+                        Image(systemName: session.displayedSupport?.match.source.isBook == true ? "books.vertical" : "doc.text")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: session.displayedContext?.title ?? "Selection only").lineLimit(1)
+                            if let support = session.displayedSupport {
+                                Text(verbatim: support.match.label).font(.caption).lineLimit(1)
+                            } else if session.stale {
+                                Text("Passage not found. Refresh or change source.").font(.caption)
+                            } else if !session.matches.isEmpty {
+                                Text("Choose a matching passage").font(.caption)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                    }.contentShape(Rectangle()).foregroundStyle(Color.jade)
+                }
+                .popover(isPresented: $session.inspecting, arrowEdge: .bottom) {
+                    SourceInspector(session: session)
+                }.padding(.bottom, 14)
                 Button { showOriginal.toggle() } label: {
                     HStack(spacing: 7) {
                         Image(systemName: showOriginal || session.page == nil ? "chevron.down" : "chevron.right")
@@ -68,6 +88,11 @@ struct Reader: View {
                     }
                     section(session.currentQuestion == nil ? "In simple English" : "Answer", page.meaning)
                     if !page.example.isEmpty { section("For example", page.example).id("example") }
+                    if let purpose = page.purpose {
+                        DisclosureGroup("Why the author mentions this") {
+                            Text(verbatim: purpose).font(.system(size: 16)).lineSpacing(3).padding(.top, 6)
+                        }
+                    }
                     if !page.takeaway.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Main idea").fontWeight(.semibold).foregroundStyle(Color.jade)

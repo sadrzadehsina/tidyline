@@ -6,3 +6,4 @@ dist/
 .env*
 *.xcuserstate
 xcuserdata/
+Chrome/node_modules/

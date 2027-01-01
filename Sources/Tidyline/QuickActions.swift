@@ -43,7 +43,6 @@ final class QuickActions {
         let escape = hotKeys.register(.cancel, in: shortcuts)
         canCancel = true
         let status = switch action {
-        case .translate: "Translating…"
         case .polish: "Polishing…"
         default: "Reading selection…"
         }
@@ -56,18 +55,29 @@ final class QuickActions {
                 work = nil
             }
             do {
-                let target = try terminalCopies.target(for: FocusedField(reading: action == .explain))
+                let field = try FocusedField(action: action)
+                let target = try terminalCopies.target(for: field)
                 let selection = try Selection(target: target) { stamp != InputStamp() }
                 let original = try await selection.read()
                 try Task.checkCancellation()
-                guard let mode = action.messageAction(for: original) else {
+                switch action.destination(for: original) {
+                case .translation(let language):
                     indicator.hide()
-                    if action == .explain {
-                        PassageWindow.explain(original, source: NSWorkspace.shared.frontmostApplication)
-                    } else {
-                        PassageWindow.review(original)
-                    }
+                    PassageWindow.translate(original, action: language, source: NSWorkspace.shared.frontmostApplication)
                     return
+                case .explanation:
+                    let origin = await field.readingOrigin(for: original)
+                    try Task.checkCancellation()
+                    guard stamp == InputStamp() else { throw SelectionError.changed }
+                    indicator.hide()
+                    PassageWindow.explain(original, source: NSWorkspace.shared.frontmostApplication, origin: origin)
+                    return
+                case .review:
+                    indicator.hide()
+                    PassageWindow.review(original)
+                    return
+                case .cancel: return
+                case .polishInPlace: break
                 }
                 watching = Task {
                     while !Task.isCancelled {
@@ -79,7 +89,7 @@ final class QuickActions {
                         }
                     }
                 }
-                let revision = try await Polisher.revise(Draft(message: original), action: mode)
+                let revision = try await Polisher.revise(Draft(message: original), action: .polish)
                 try Task.checkCancellation()
                 watching?.cancel()
                 let result = SelectionState.preservingSpacing(of: original, in: revision.polished)
@@ -171,13 +181,24 @@ final class PassageWindow: NSWindowController, NSWindowDelegate {
         present(window)
     }
 
-    static func explain(_ text: String, focus: String = "", source: NSRunningApplication? = nil) {
+    static func translate(_ text: String, action: MessageAction, source: NSRunningApplication?) {
+        let window = makeWindow(title: "Translation", height: 420)
+        let reader = TranslationReader(original: text, action: action) { [weak window] in
+            window?.performClose(nil)
+        }
+        window.contentView = NSHostingView(rootView: reader
+            .frame(minWidth: 380, minHeight: 270).ignoresSafeArea())
+        present(window, source: source)
+    }
+
+    static func explain(_ text: String, focus: String = "", source: NSRunningApplication? = nil,
+                        origin: ReadingOrigin = .init()) {
         let session = ReadingSession(passage: text, focus: focus)
-        let window = makeWindow(title: "Explain in Tidyline", height: 560)
+        let window = makeWindow(title: "Explain in Tidyline", height: 630)
         window.contentView = NSHostingView(rootView: Reader(session: session)
             .frame(minWidth: 460, minHeight: 430).ignoresSafeArea())
         present(window, session: session, source: source)
-        session.submit(.explain)
+        session.start(origin: origin)
     }
 
     private final class Window: NSWindow {

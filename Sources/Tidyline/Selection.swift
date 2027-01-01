@@ -8,7 +8,7 @@ enum SelectionError: LocalizedError {
         switch self {
         case .changed: "Selection changed. Nothing was replaced."
         case .unsupported: "Select text in an editable message field and try again."
-        case .unreadable: "Can’t read this selection. Copy the passage into Tidyline and choose Explain."
+        case .unreadable: "Can’t read this selection. Try copying the text into Tidyline."
         case .empty: "Select some text first."
         case .clipboard: "Couldn’t preserve the clipboard. Try copying the draft into Tidyline."
         case .copyFailed: "Couldn’t copy the selection. Try pasting it into Tidyline."
@@ -85,6 +85,7 @@ struct FocusedField: SelectionTarget {
     let isITermScreen: Bool
     private let reading: Bool
     private let document: Bool
+    private let windowOnly: Bool
 
     static func supports(role: String, writable: Bool, reading: Bool) -> Bool {
         if [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) || writable { return true }
@@ -92,39 +93,64 @@ struct FocusedField: SelectionTarget {
                            kAXGroupRole, kAXStaticTextRole, kAXLayoutAreaRole].contains(role)
     }
 
-    init(reading: Bool = false) throws {
+    // Chat bubbles may leave focus on an empty composer or expose only the window.
+    // Only Translate can use this fallback, and only through the read-only capture path.
+    static func allowsWindowCopy(action: QuickAction, bundle: String?) -> Bool {
+        guard action == .translate, let bundle else { return false }
+        return ["ru.keepcoder.Telegram", "org.telegram.desktop", "net.whatsapp.WhatsApp",
+                "com.microsoft.teams", "com.microsoft.teams2", "com.google.Chrome",
+                "com.apple.Safari", "com.microsoft.edgemac", "org.mozilla.firefox"].contains(bundle)
+    }
+
+    static func readState(text: String?, range: NSRange?, document: Bool) -> SelectionState {
+        if document {
+            return SelectionState(range: nil, text: text == "" ? nil : text)
+        }
+        return SelectionState(range: range, text: text)
+    }
+
+    init(action: QuickAction) throws {
+        let reading = action.readsDocument
+        let unavailable = reading ? SelectionError.unreadable : SelectionError.unsupported
         guard !IsSecureEventInputEnabled(), let front = NSWorkspace.shared.frontmostApplication,
-              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { throw SelectionError.unsupported }
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { throw unavailable }
         let pid = front.processIdentifier
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
-        guard let window = app.element(kAXFocusedWindowAttribute),
-              let field = app.element(kAXFocusedUIElementAttribute),
-              field.attribute(kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
-              let role = field.attribute(kAXRoleAttribute) as? String,
-              Self.supports(role: role, writable: field.writable(kAXSelectedTextAttribute), reading: reading)
-        else { throw reading ? SelectionError.unreadable : SelectionError.unsupported }
+        guard let window = app.element(kAXFocusedWindowAttribute) else { throw unavailable }
+        let focused = app.element(kAXFocusedUIElementAttribute)
+        let field = focused ?? window
+        let role = field.attribute(kAXRoleAttribute) as? String ?? ""
+        let writable = field.writable(kAXSelectedTextAttribute)
+        let copyFallback = Self.allowsWindowCopy(action: action, bundle: front.bundleIdentifier)
+        guard field.attribute(kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              field.attribute("AXProtectedContent") as? Bool != true,
+              copyFallback || (focused != nil && Self.supports(role: role, writable: writable, reading: reading))
+        else { throw unavailable }
         self.reading = reading
-        document = reading && !Self.supports(role: role, writable: false, reading: false)
+        windowOnly = focused == nil
+        document = copyFallback || (reading && !Self.supports(role: role, writable: false, reading: false))
         self.isITermScreen = front.bundleIdentifier == TerminalCopies.bundleID && role == kAXTextAreaRole
         self.pid = pid
         self.app = app
         self.window = window
         self.field = field
-        directlyWritable = field.writable(kAXSelectedTextAttribute)
+        directlyWritable = writable
     }
 
     func current() throws -> SelectionState {
         guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              let currentWindow = app.element(kAXFocusedWindowAttribute), CFEqual(window, currentWindow),
-              let currentField = app.element(kAXFocusedUIElementAttribute), CFEqual(field, currentField),
-              currentField.attribute(kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole
+              let currentWindow = app.element(kAXFocusedWindowAttribute), CFEqual(window, currentWindow)
+        else { throw SelectionError.changed }
+        let focused = app.element(kAXFocusedUIElementAttribute)
+        let currentField = focused ?? currentWindow
+        guard windowOnly == (focused == nil), CFEqual(field, currentField),
+              currentField.attribute(kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              currentField.attribute("AXProtectedContent") as? Bool != true
         else { throw SelectionError.changed }
         let text = currentField.attribute(kAXSelectedTextAttribute) as? String
-        // Web and PDF views can expose a zero-length caret even with a visible selection.
-        // Confirm with two copies when they do not supply the selected text.
-        if document { return SelectionState(range: nil, text: text == "" ? nil : text) }
-        return SelectionState(range: currentField.selectionRange, text: text)
+        // A visible selection can coexist with an unrelated zero-length caret.
+        return Self.readState(text: text, range: document ? nil : currentField.selectionRange, document: document)
     }
 
     func writeDirectly(_ text: String) throws -> Bool {
@@ -265,5 +291,70 @@ struct ClipboardSnapshot {
         guard board.changeCount == expected else { return }
         board.clearContents()
         if !items.isEmpty { board.writeObjects(items) }
+    }
+}
+
+extension FocusedField {
+    static func canReadNearby(bundle: String?, role: String?, editable: Bool, enabled: Bool) -> Bool {
+        guard enabled, !editable else { return false }
+        switch bundle {
+        case "com.google.Chrome": return role == "AXWebArea"
+        case "com.apple.Preview": return ["AXPDFView", "AXDocument", kAXStaticTextRole].contains(role)
+        default: return false
+        }
+    }
+
+    private func documentIdentity(bundle: String?) -> String? {
+        func address(_ element: AXUIElement, _ key: String) -> String? {
+            let value = element.attribute(key)
+            return (value as? URL)?.absoluteString ?? value as? String
+        }
+        if bundle == "com.google.Chrome" {
+            var node: AXUIElement? = field
+            for _ in 0..<12 {
+                guard let current = node else { break }
+                if current.attribute(kAXRoleAttribute) as? String == "AXWebArea",
+                   let url = address(current, kAXURLAttribute) {
+                    return ReadingSource.webIdentity(url)
+                }
+                node = current.element(kAXParentAttribute)
+            }
+        }
+        guard let value = address(window, kAXDocumentAttribute) else { return nil }
+        if bundle == "com.google.Chrome", let identity = ReadingSource.webIdentity(value) { return identity }
+        let url = value.hasPrefix("/") ? URL(fileURLWithPath: value) : URL(string: value)
+        guard let url, url.isFileURL, ["pdf", "epub"].contains(url.pathExtension.lowercased()) else { return nil }
+        return url.standardizedFileURL.absoluteString
+    }
+
+    func readingOrigin(for passage: String) async -> ReadingOrigin {
+        guard reading, document, (try? current()) != nil else { return ReadingOrigin() }
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        guard let identity = documentIdentity(bundle: bundle) else { return ReadingOrigin() }
+        let origin = ReadingOrigin(identity: identity)
+        guard let source = try? await ReadingLibrary.shared.source(identity: identity),
+              Self.canReadNearby(bundle: bundle, role: field.attribute(kAXRoleAttribute) as? String,
+                                 editable: directlyWritable || field.writable(kAXValueAttribute)
+                                    || field.attribute("AXEditable") as? Bool == true,
+                                 enabled: source.enabled),
+              (try? current())?.text == passage, documentIdentity(bundle: bundle) == identity,
+              let range = field.selectionRange, range.length == passage.utf16.count,
+              let count = field.attribute(kAXNumberOfCharactersAttribute) as? Int,
+              range.location <= count, range.length <= count - range.location else { return origin }
+        let start = max(0, range.location - 2600)
+        let end = NSMaxRange(range)
+        let after = source.isBook ? 0 : min(1300, count - end)
+        var span = CFRange(location: start, length: end + after - start)
+        var value: CFTypeRef?
+        guard let parameter = AXValueCreate(.cfRange, &span),
+              AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString,
+                                                         parameter, &value) == .success,
+              let text = value as? NSString, text.length == span.length,
+              text.substring(with: NSRange(location: range.location - start, length: range.length)) == passage,
+              (try? current())?.text == passage, documentIdentity(bundle: bundle) == identity else { return origin }
+        let left = text.substring(to: range.location - start).split(whereSeparator: \.isNewline).suffix(2)
+        let right = text.substring(from: end - start).split(whereSeparator: \.isNewline).prefix(1)
+        let nearby = (Array(left) + Array(right)).joined(separator: "\n")
+        return ReadingOrigin(identity: identity, nearby: nearby.isEmpty ? nil : nearby)
     }
 }

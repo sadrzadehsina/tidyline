@@ -26,17 +26,25 @@ func makeScreens() {
                 polished: String(repeating: Example.revision.polished + "\n\n", count: 7),
                 fixes: Example.revision.fixes)))
         ]
+        let source = ReadingSource(id: "sample", kind: .article, title: "Economics in the kitchen",
+                                   author: "", identity: "paste:sample", date: Date(), enabled: true,
+                                   entireBook: false, revision: "sample")
+        let match = PassageMatch(source: source, position: 1, end: 1, word: 0,
+                                 heading: "Diminishing returns", location: "¶ 2")
+        let context = SourceContext(title: source.title, heading: match.heading, location: match.location,
+                                    spoilerFree: false, excerpts: [.init(location: "¶ 1", text: "How many cooks fit in a small kitchen?")])
         let reading = ReadingSession(
             passage: "The law of diminishing returns states that as additional units of a variable input are applied to a fixed input, the marginal output of each additional unit will eventually decline.",
             reading: Explanation(
                 meaning: "When people share a small space, each new person may help less than the one before.",
-                example: "One cook makes 10 pizzas an hour. Two cooks make 18. Three make 22. The second cook adds 8 pizzas, but the third adds only 4 because the kitchen is crowded.",
-                takeaway: "You can still get more done, but each extra person adds less."
-            )
+                example: "One cook makes 10 pizzas an hour. A second cook adds 8 pizzas. A third adds only 4.",
+                takeaway: "Each extra person adds less.",
+                purpose: "This explains why adding more cooks may help less in a small kitchen."
+            ), support: ReadingSupport(match: match, context: context)
         )
         let readers = ["explain", "explain-dark"].map { ($0, AnyView(Reader(session: reading))) }
         for (name, editor) in cases.map({ ($0.0, AnyView($0.1)) }) + readers {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: name.hasPrefix("explain") ? 560 : 464),
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: name.hasPrefix("explain") ? 630 : 464),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false

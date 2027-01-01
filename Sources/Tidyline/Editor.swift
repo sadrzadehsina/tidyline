@@ -215,7 +215,14 @@ struct ResultPaper: View {
     let revision: Revision
     let action: MessageAction
     let original: String
-    @State private var showOriginal = true
+    @State private var showOriginal: Bool
+
+    init(revision: Revision, action: MessageAction, original: String, showOriginal: Bool = true) {
+        self.revision = revision
+        self.action = action
+        self.original = original
+        _showOriginal = State(initialValue: showOriginal)
+    }
 
     var body: some View {
         Paper {

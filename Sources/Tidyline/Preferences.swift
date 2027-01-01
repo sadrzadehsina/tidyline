@@ -4,11 +4,23 @@ struct Preferences: View {
     private let actions = QuickActions.shared
     @State private var connected = false
     @State private var problem: String?
+    @State private var chrome: String?
     @State private var check = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             shortcutSettings
+            Rule()
+            HStack {
+                Button("Connect Chrome") {
+                    do {
+                        try ChromeConnection.connect()
+                        chrome = "Connected. Load the unpacked Tidyline extension in Chrome."
+                    } catch { chrome = "Couldn’t connect. Open the built app and quit other copies." }
+                }.buttonStyle(.bordered)
+                Text(chrome ?? "Register the local helper for the Tidyline extension.")
+                    .font(.callout).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
             Rule()
             Label("Codex", systemImage: "bolt.horizontal.circle").font(.title2.bold())
             if connected {
@@ -19,7 +31,7 @@ struct Preferences: View {
             } else {
                 Text("Checking sign-in…")
             }
-            Text("Each request uses your Codex allowance. Explain sends the passage, optional prompt, current explanation and question to Codex. Closing the reader clears its session.")
+            Text("Each request uses your Codex allowance. Explain sends the passage, relevant source excerpts, prompt, explanation and question to Codex. Closing the reader clears its session.")
                 .font(.body).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 16) {
                 Link("Codex setup ↗", destination: URL(string: "https://developers.openai.com/codex/cli/")!)
@@ -52,7 +64,7 @@ struct Preferences: View {
 
     @ViewBuilder private var shortcutSettings: some View {
         Label("Global shortcuts", systemImage: "keyboard").font(.title2.bold())
-        Text("Polish and Translate send the selection to Codex and replace it in place. Review opens a draft. Explain reads selected text in a separate window and leaves the original alone.")
+        Text("Translate and Explain open read-only windows. Polish replaces the selection in place. These actions send the selection to Codex. Review opens a separate draft.")
             .foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
         Picker("Shortcut set", selection: Binding(get: { actions.shortcuts }, set: { actions.configure($0) })) {
             ForEach(ShortcutSet.allCases, id: \.self) { set in

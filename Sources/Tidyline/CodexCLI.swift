@@ -114,6 +114,10 @@ struct CodexCLI: Sendable {
         process.standardError = output
         process.standardInput = source
         try Task.checkCancellation()
+        // Register before launch so fast exits cannot race a background waitUntilExit run loop.
+        let exited = DispatchGroup()
+        exited.enter()
+        process.terminationHandler = { _ in exited.leave() }
         do { try process.run() } catch { throw PolishError.missing }
         let timer = Task {
             try await Task.sleep(for: .seconds(timeout))
@@ -131,8 +135,7 @@ struct CodexCLI: Sendable {
                 }
                 DispatchQueue.global().async {
                     let data = output.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-                    continuation.resume(returning: data)
+                    exited.notify(queue: .global()) { continuation.resume(returning: data) }
                 }
             }
         } onCancel: {

@@ -4,15 +4,15 @@ import Testing
 @testable import Tidyline
 
 @Test func shortcutRouting() {
-    #expect(QuickAction.polish.messageAction(for: "Bonjour") == .polish)
-    #expect(QuickAction.translate.messageAction(for: "Ciao") == .italian)
-    #expect(QuickAction.translate.messageAction(for: "Hola") == .english)
+    #expect(QuickAction.polish.destination(for: "Bonjour") == .polishInPlace)
+    #expect(QuickAction.translate.destination(for: "Ciao") == .translation(.italian))
+    #expect(QuickAction.translate.destination(for: "Hola") == .translation(.english))
     #expect(Polisher.instructions(for: .english).contains("into natural, ready-to-send English"))
-    #expect(QuickAction.review.messageAction(for: "Hello") == nil)
-    #expect(QuickAction.explain.messageAction(for: "Bonjour") == nil)
+    #expect(QuickAction.review.destination(for: "Hello") == .review)
+    #expect(QuickAction.explain.destination(for: "Bonjour") == .explanation)
     #expect(ShortcutSet.off.binding(for: .explain) == nil)
     #expect(ShortcutSet.option.binding(for: .explain)?.label == "⌥E")
-    #expect(QuickAction.cancel.messageAction(for: "Hello") == nil)
+    #expect(QuickAction.cancel.destination(for: "Hello") == .cancel)
     #expect(ShortcutSet.off.binding(for: .polish) == nil)
     #expect(ShortcutSet.option.binding(for: .polish)?.label == "⌥Space")
     for set in ShortcutSet.allCases where set != .off {
@@ -205,4 +205,44 @@ private final class TestField: SelectionTarget {
     #expect(field.keys == [kVK_ANSI_C, kVK_ANSI_C])
     #expect(field.writes.isEmpty)
     #expect(field.board.string(forType: .string) == "previous")
+}
+
+@Test @MainActor func translationReadsEditableTextWithoutWritingOrPasting() async throws {
+    let field = TestField()
+    defer { field.board.releaseGlobally() }
+    let text = "Bonjour, comment ça va ?"
+    field.state = SelectionState(range: NSRange(location: 0, length: text.utf16.count), text: text)
+    let original = try await field.selection().read()
+    #expect(QuickAction.translate.readsDocument)
+    #expect(QuickAction.translate.destination(for: original) == .translation(.french))
+    #expect(!QuickAction.polish.readsDocument)
+    #expect(field.keys.isEmpty && field.writes.isEmpty)
+    #expect(field.state.text == text)
+}
+
+@Test @MainActor func translationReadsChatOrBrowserSelectionDespiteEmptyComposer() async throws {
+    let field = TestField()
+    defer { field.board.releaseGlobally() }
+    let text = "Je ne vois que onze documents."
+    field.board.clearContents()
+    field.board.setString("existing clipboard", forType: .string)
+    for bundle in ["ru.keepcoder.Telegram", "org.telegram.desktop", "net.whatsapp.WhatsApp",
+                   "com.microsoft.teams2", "com.microsoft.teams", "com.google.Chrome",
+                   "com.apple.Safari", "com.microsoft.edgemac", "org.mozilla.firefox"] {
+        let fallback = FocusedField.allowsWindowCopy(action: .translate, bundle: bundle)
+        #expect(fallback)
+        #expect(!FocusedField.allowsWindowCopy(action: .polish, bundle: bundle))
+        #expect(!FocusedField.allowsWindowCopy(action: .review, bundle: bundle))
+        field.state = FocusedField.readState(text: "", range: NSRange(location: 0, length: 0), document: fallback)
+        field.copies = [text, text]
+        field.keys = []
+        let original = try await field.selection().read()
+        #expect(original == text)
+        #expect(QuickAction.translate.destination(for: original) == .translation(.french))
+        #expect(field.keys == [kVK_ANSI_C, kVK_ANSI_C])
+        #expect(field.board.string(forType: .string) == "existing clipboard")
+        #expect(field.writes.isEmpty)
+    }
+    #expect(!FocusedField.allowsWindowCopy(action: .translate, bundle: "com.apple.Terminal"))
+    #expect(!FocusedField.allowsWindowCopy(action: .translate, bundle: nil))
 }
